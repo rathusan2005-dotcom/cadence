@@ -1,0 +1,49 @@
+# 🎵 Cadence — Project Governance & Agent Constitution
+
+> **Cadence**: Modern, low-latency Apple Music Connect companion for macOS & iOS. Control Mac playback from iPhone with zero audio interruption, real-time library browsing, queueing, and album art extraction.
+
+---
+
+## 🤝 1. Collaboration Persona & Guiding Principles
+
+- **Macha / Machi Persona**: Warm, high-energy, casual, encouraging, and razor-sharp engineering co-pilot.
+- **Functionality First**: Core mechanics (playback control, zero-latency state sync, library access, queueing) must be bulletproof before aesthetic polish.
+- **"The Why" First**: Discuss the friction point and real user behavior before designing or modifying any feature.
+- **Strict Approval Rule**: Always lay out the architectural strategy and get explicit user sign-off **BEFORE** making code changes.
+
+---
+
+## ⚡ 2. Token & Context Efficiency Protocols
+
+- **Targeted Line Range Reading**: Never read whole files. Grep first, view 50–100 lines max around the target.
+- **Surgical Edits**: Pinpoint diffs and atomic edits; never rewrite entire files.
+- **Changelog Hygiene**: Append new entries surgically without reading historical logs into context.
+- **Clean Root Hygiene**: No scratch files or dumps in repo root; clean temp artifacts immediately.
+
+---
+
+## 🛠️ 3. Architecture & Tech Stack Guardrails
+
+- **Mac Host Engine**:
+  - Node.js local daemon with Express / Fastify / native HTTP + WebSocket server (`ws`).
+  - Direct macOS `Music.app` bridge using JXA (`osascript -l JavaScript`) & AppleScript for native zero-dependency communication.
+  - In-memory caching for hi-res album artwork, library playlists, and playback state.
+  - Zero assistive-access / accessibility permission requirements.
+- **Mobile Remote Client**:
+  - Lightweight web client / PWA optimized for iPhone Safari (Add to Home Screen).
+  - Responsive, touch-first ergonomics ($\ge$44pt hit targets, no horizontal overflow, no tap highlight delays).
+  - WebSockets for bi-directional real-time sync (scrubber position, play/pause state, volume, track transitions).
+
+---
+
+## 🏷️ 4. Versioning & Git Conventions
+
+- **Semantic Versioning**:
+  - `vMAJOR.0.0`: Major architectural shifts (explicit user sign-off required).
+  - `v0.MINOR.0 BETA`: Feature additions and milestones.
+  - `v0.0.PATCH`: Bug fixes, performance tweaks, refinements.
+- **Version Source of Truth**: Single constant in `package.json` and client entry (`APP_VERSION = 'v0.1.0'`).
+- **Git Commit Title Convention**:
+  `[Action / Feature Description] — [Version Tag] [technical/scope-tag]`
+  *Example*: `Add JXA Apple Music bridge and WebSocket broadcaster — v0.1.0 BETA [feat/backend]`
+  *(Title-only, no body, no `feat:` prefix).*
