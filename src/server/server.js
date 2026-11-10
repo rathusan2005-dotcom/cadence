@@ -6,6 +6,7 @@
 import http from 'node:http';
 import { URL, fileURLToPath } from 'node:url';
 import path from 'node:path';
+import fs from 'node:fs/promises';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   APP_VERSION,
@@ -171,6 +172,56 @@ function sendJson(res, statusCode, data) {
   res.end(JSON.stringify(data));
 }
 
+const CLIENT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../client');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon'
+};
+
+async function serveStaticFile(res, reqPath) {
+  let relativePath = reqPath === '/' ? '/index.html' : reqPath;
+  const safePath = path.normalize(relativePath).replace(/^(\.\.[/\\])+/, '');
+  const filePath = path.join(CLIENT_DIR, safePath);
+
+  if (!filePath.startsWith(CLIENT_DIR)) {
+    sendJson(res, 403, { error: 'Forbidden' });
+    return true;
+  }
+
+  try {
+    const stat = await fs.stat(filePath);
+    if (stat.isDirectory()) {
+      return serveStaticFile(res, path.join(relativePath, 'index.html'));
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const content = await fs.readFile(filePath);
+
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': content.length,
+      'Cache-Control': 'no-cache',
+      'Access-Control-Allow-Origin': '*'
+    });
+    res.end(content);
+    return true;
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      return false;
+    }
+    sendJson(res, 500, { error: 'Internal Server Error' });
+    return true;
+  }
+}
+
 /**
  * Initialize and boot the HTTP and WebSocket servers.
  * @param {number} port
@@ -297,6 +348,10 @@ export async function startServer(port = DEFAULT_PORT) {
       }
       return;
     }
+
+    // 7. Serve Static Client Files (Mobile Web Remote)
+    const served = await serveStaticFile(res, pathname);
+    if (served) return;
 
     // 404 Fallback
     sendJson(res, 404, { error: 'Not Found', path: pathname });

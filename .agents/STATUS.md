@@ -6,17 +6,17 @@
 
 ## 📍 Current Position
 - **Current Version**: `v0.1.0 BETA`
-- **Active Stage**: Phase 1 — Backend & Core Logic
-- **Active Milestone**: **Milestone 3: Functional Mobile Web Remote**
-- **Recommended Model**: **Gemini Flash 3.8** (Effort: **Medium**)
-- **Status**: Milestone 2 verified. Ready for Milestone 3.
+- **Active Stage**: Phase 2 — Mobile Client UI & Library Navigation
+- **Active Milestone**: **Milestone 4: Library & Playlist Browser**
+- **Recommended Model**: **Gemini Flash 3.8** (or **Claude 3.5 Sonnet** for UI)
+- **Status**: Milestones 1–3 complete. Remote running live on port 4000.
 
 ---
 
 ## 🎯 Immediate Next Task for Incoming Agent
-1. Create touch-first mobile remote UI in `/src/client/`.
-2. Wire WebSockets for real-time scrubber interpolation & transport controls.
-3. Verify live control on iOS Safari (`http://192.168.0.15:4000`).
+1. Implement Library & Playlist browser tab in `src/client/`.
+2. Connect live search filter across 80+ Mac playlists.
+3. Add playlist track drill-down with one-tap playback dispatch.
 
 ---
 

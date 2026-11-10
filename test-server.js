@@ -75,8 +75,28 @@ async function runTest() {
   console.log(`    ↳ Status: ${actionRes.status} (${actionTime}ms)`);
   console.log('    ↳ Result:', actionData.success ? 'SUCCESS' : 'FAILED');
 
-  // 6. Test WebSocket Connection & Real-time State Updates
-  console.log('\n[7] Testing WebSocket connection and message protocol...');
+  // 6. Test Static Mobile Client Serving (Milestone 3)
+  console.log('\n[7] Testing static mobile client serving (/ , /style.css, /app.js)...');
+  const indexRes = await fetch(`${baseUrl}/`);
+  const indexHtml = await indexRes.text();
+  console.log(`    ↳ GET / : Status ${indexRes.status} (Content-Type: ${indexRes.headers.get('content-type')})`);
+  if (!indexHtml.includes('Cadence Remote')) throw new Error('index.html content mismatch');
+
+  // Verify Phone Audio Isolation: STRICTLY ZERO <audio> tags
+  if (indexHtml.includes('<audio')) {
+    throw new Error('VIOLATION: <audio> tag found in index.html! Phone audio isolation compromised.');
+  }
+  console.log('    ↳ Audio Isolation Verified: ZERO <audio> tags in client HTML.');
+
+  const cssRes = await fetch(`${baseUrl}/style.css`);
+  console.log(`    ↳ GET /style.css : Status ${cssRes.status} (${(await cssRes.text()).length} bytes)`);
+
+  const jsRes = await fetch(`${baseUrl}/app.js`);
+  const jsContent = await jsRes.text();
+  console.log(`    ↳ GET /app.js : Status ${jsRes.status} (${jsContent.length} bytes)`);
+
+  // 7. Test WebSocket Connection & Real-time State Updates
+  console.log('\n[8] Testing WebSocket connection and message protocol...');
   await new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${TEST_PORT}`);
     let initialReceived = false;
@@ -125,7 +145,7 @@ async function runTest() {
   await stopServer();
   console.log('    ↳ Clean shutdown complete.');
 
-  console.log('\n✅ Milestone 2 Server & WebSocket Verification PASSED!');
+  console.log('\n✅ Milestone 2 & 3 Server, Web Remote & WebSocket Verification PASSED!');
   process.exit(0);
 }
 

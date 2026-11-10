@@ -31,3 +31,10 @@ Setting up the architectural foundation for Cadence—an ultra-responsive, zero-
 - 📡 **Real-time 250ms State Ticker**: Emits atomic `STATE_UPDATE` broadcasts with smart delta detection and immediate connection push.
 - 🖼️ **REST & Artwork Streaming**: Added `GET /api/state`, `GET /api/artwork`, `GET /api/playlists`, and `POST /api/action` with dark vinyl SVG fallback.
 - 🧪 **Comprehensive Network Verification (`test-server.js`)**: Verified bidirectional WebSocket commands and sub-50ms REST endpoints.
+
+### 📱 Cadence v0.1.0 BETA — Milestone 3: Functional Mobile Web Remote — *2026-11-10*
+- 🎛️ **Touch-First Mobile Web Remote (`src/client/`)**: Built responsive iPhone-optimized client with $\ge 44$pt touch ergonomics, safe area insets, and dark Apple-grade aesthetic.
+- ⚡ **60fps Scrubber Interpolation (`app.js`)**: Real-time `requestAnimationFrame` progress advancing synced to Mac timestamps with drag-to-seek support.
+- 🎚️ **Complete Hardware Transport Control**: Integrated Play/Pause, Next, Previous (smart 2-phase rewind), Volume slider, Mute toggle, Shuffle, and Repeat.
+- 🔒 **Strict Audio Isolation**: Verified 0 `<audio>` elements on mobile; 100% of audio output remains locked to Mac speakers/DAC.
+- 🔄 **Zero-Lag Visibility Reconnect**: Automatically re-syncs state immediately when iPhone is unlocked or Safari tab is focused.
