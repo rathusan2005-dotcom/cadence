@@ -36,28 +36,38 @@ flowchart TD
 
 ### Step-by-Step Lifecycle
 
-1. **Host Bootstrapping & Discovery**:
-   - The Mac engine boots a lightweight Node.js daemon on port `4000`.
-   - It detects the Mac’s local Wi-Fi IP address (e.g. `192.168.1.45`) and registers a local mDNS name (`cadence.local`).
-   - The terminal renders a quick QR code and connection URL (`http://cadence.local:4000`) for one-second pairing from the iPhone.
-2. **Mac Music Bridge Initialization**:
+1. **One-Time Install & Zero-Scan Everyday Access**:
+   - **First 10 seconds (One-Time Setup Only)**: You visit `http://cadence.local:4000` (or scan the launch QR code once), tap the iOS Share button, and select **"Add to Home Screen"**.
+   - **Everyday Experience (Zero QR Codes, Zero Friction)**:
+     - Cadence sits on your iPhone Home Screen with its own native app icon.
+     - You just **tap the Cadence app icon** on your home screen.
+     - It opens full-screen (standalone mode, no browser URL bars), automatically connects to the Mac over your local Wi-Fi in under 50ms, and drops you straight into the player.
+     - **No scanning, no passwords every time, no typing URLs.**
+2. **Mac Background Daemon (`launchd` / Menu Bar)**:
+   - On your Mac, Cadence can run silently in the background as a lightweight macOS daemon (`launchd` agent).
+   - Whenever your Mac is awake, Cadence is active, listening on `cadence.local:4000`. You never have to manually open a terminal.
+3. **Persistent Host Discovery & PIN Pairing**:
+   - The iPhone remembers the Mac's Bonjour address (`cadence.local:4000`) and a persistent pairing key in `localStorage`.
+   - Even if your home Wi-Fi router changes your Mac's internal IP address, the Bonjour mDNS hostname `cadence.local` remains constant.
+   - Optional Security: A 4-digit PIN layer on first connect ensures only your phone can control playback on your local network.
+4. **Mac Music Bridge Initialization**:
    - The engine establishes a zero-dependency JXA bridge with macOS `Music.app`.
    - It verifies that `Music.app` is running (or prompts to launch it).
    - It performs an initial library index: scans user playlists, track persistent IDs, titles, and artists, storing a fast in-memory lookup map.
-3. **Real-time State Sync Loop**:
+5. **Real-time State Sync Loop**:
    - The host maintains a high-efficiency 250ms ticker to detect track changes, state shifts (playing/paused), volume changes, and player position.
    - When any property changes, it broadcasts an atomic `STATE_UPDATE` payload to all connected clients over WebSockets.
-4. **Artwork Streaming & Caching**:
+6. **Artwork Streaming & Caching**:
    - When a track changes, the JXA driver extracts the raw JPEG data directly from the track’s artwork object in memory.
    - The buffer is cached in-memory with the track's persistent ID as the key.
    - The client fetches artwork via a fast stream endpoint (`GET /api/artwork?id=<persistentID>`), ensuring zero lag on the mobile UI.
-5. **Command Dispatch & Optimistic Updates**:
+7. **Command Dispatch & Optimistic Updates**:
    - When a user taps a button (e.g., Pause or Skip), the phone emits a WebSocket command (`ACTION: 'pause'`).
    - The phone UI **optimistically flips** the button state immediately (<5ms) for instant responsiveness.
    - The host executes the JXA command on `Music.app` and confirms the new state back down the WebSocket.
-6. **Mobile Session & Connection Resiliency**:
+8. **Instant Reconnect on Unlock / App Switch**:
    - When the user locks their iPhone or switches apps, the WebSocket goes dormant.
-   - The moment the user wakes their phone or opens the Cadence PWA, the client auto-reconnects, immediately issues a `GET_STATE` sync request, and brings the UI to the exact millisecond of current playback.
+   - The moment the user wakes their phone or opens Cadence, the client auto-reconnects, immediately issues a `GET_STATE` sync request, and brings the UI to the exact millisecond of current playback.
 
 ---
 
