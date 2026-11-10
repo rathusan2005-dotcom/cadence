@@ -25,3 +25,9 @@ Setting up the architectural foundation for Cadence—an ultra-responsive, zero-
 - ⚡ **Sub-10ms Process Probe & Smart Rewind**: Ultra-fast process checking prevents unwanted app launches. Added 2-phase rewind logic (>3s resets track to 0:00; <=3s jumps to previous song).
 - 🖼️ **In-Memory Caching**: 0.00ms artwork cache hits and 0.01ms playlist catalog hits.
 - 🧪 **Automated Benchmark Runner (`test-bridge.js`)**: Verified against live macOS `Music.app` playback with complete data integrity.
+
+### 🌐 Cadence v0.1.0 BETA — Milestone 2: Real-time WebSocket + REST Server — *2026-11-10*
+- 🚀 **High-Throughput Local Server (`src/server/server.js`)**: Built native Node.js HTTP server + `ws` broadcaster listening on `0.0.0.0:4000`.
+- 📡 **Real-time 250ms State Ticker**: Emits atomic `STATE_UPDATE` broadcasts with smart delta detection and immediate connection push.
+- 🖼️ **REST & Artwork Streaming**: Added `GET /api/state`, `GET /api/artwork`, `GET /api/playlists`, and `POST /api/action` with dark vinyl SVG fallback.
+- 🧪 **Comprehensive Network Verification (`test-server.js`)**: Verified bidirectional WebSocket commands and sub-50ms REST endpoints.

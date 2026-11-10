@@ -5,7 +5,9 @@
   "type": "module",
   "main": "src/engine/bridge.js",
   "scripts": {
-    "test:bridge": "node test-bridge.js"
+    "start": "node src/server/server.js",
+    "test:bridge": "node test-bridge.js",
+    "test:server": "node test-server.js"
   },
   "keywords": [
     "apple-music",
@@ -15,5 +17,8 @@
     "cadence"
   ],
   "author": "",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.22.2"
+  }
 }

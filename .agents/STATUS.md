@@ -7,16 +7,16 @@
 ## 📍 Current Position
 - **Current Version**: `v0.1.0 BETA`
 - **Active Stage**: Phase 1 — Backend & Core Logic
-- **Active Milestone**: **Milestone 2: WebSocket + REST Server**
+- **Active Milestone**: **Milestone 3: Functional Mobile Web Remote**
 - **Recommended Model**: **Gemini Flash 3.8** (Effort: **Medium**)
-- **Status**: Milestone 1 verified. Ready for Milestone 2.
+- **Status**: Milestone 2 verified. Ready for Milestone 3.
 
 ---
 
 ## 🎯 Immediate Next Task for Incoming Agent
-1. Setup local HTTP + WebSocket server (`ws`) on port `4000`.
-2. Implement 250ms state ticker emitting atomic `STATE_UPDATE` broadcasts.
-3. Expose REST endpoints: `/api/state`, `/api/artwork`, `/api/playlists`, `/api/action`.
+1. Create touch-first mobile remote UI in `/src/client/`.
+2. Wire WebSockets for real-time scrubber interpolation & transport controls.
+3. Verify live control on iOS Safari (`http://192.168.0.15:4000`).
 
 ---
 
