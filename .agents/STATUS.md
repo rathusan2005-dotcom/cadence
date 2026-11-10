@@ -8,6 +8,7 @@
 - **Current Version**: `v0.1.0 BETA`
 - **Active Stage**: Phase 1 — Backend & Core Logic
 - **Active Milestone**: **Milestone 1: Core Mac Engine (JXA Driver & State Bridge)**
+- **Recommended Model**: **Gemini Flash 3.8** (Effort: **Medium**)
 - **Status**: Ready for implementation
 
 ---

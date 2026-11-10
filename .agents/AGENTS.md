@@ -11,6 +11,22 @@
 - **"The Why" First**: Discuss the friction point and real user behavior before designing or modifying any feature.
 - **Strict Approval Rule**: Always lay out the architectural strategy and get explicit user sign-off **BEFORE** making code changes.
 - **Multi-Chat Handshake Protocol**: Every incoming agent in a new chat must read ONLY [`.agents/STATUS.md`](file:///Users/rath/Documents/GitHub/cadence/.agents/STATUS.md) on launch. Do NOT bulk-read all docs.
+- **Model & Effort Recommendations**: Before starting any milestone or major subtask, the agent MUST explicitly advise the user which AI model and thinking effort level to select to maximize token quota and play to each model's strengths.
+
+---
+
+## 🤖 1.1 Model Selection Matrix & Effort Guidelines
+
+| Milestone / Task Scope | Recommended Model | Effort Level | Reasoning |
+| :--- | :--- | :--- | :--- |
+| **M1: Core Mac Engine (JXA/Bridge)** | **Gemini Flash 3.8** | Medium | Deterministic scripting, fast execution, high quota. |
+| **M2: WebSocket + REST Server** | **Gemini Flash 3.8** | Medium | Networking, event broadcasting, fast tests. |
+| **M3: Functional Mobile Wireframe** | **Gemini Flash 3.8** | Medium | Fast plumbing, wiring controls to endpoints. |
+| **M4: Library & Playlist Browser** | **Gemini Flash 3.8** | Medium | Data lists, search filtering, fast rendering. |
+| **M5: Priority Queue Management** | **Claude 3.5 Sonnet** | Medium / High | Priority state machines and reordering logic. |
+| **M6: PWA Packaging & Ergonomics** | **Claude 3.5 Sonnet** | Medium | Standalone manifest, touch locks, safe areas. |
+| **M7: Apple Liquid Glass UI & Polish** | **Claude 3.5 Sonnet / Opus** | High | Visual aesthetic, spring physics, ambient aura glow. |
+| **Deep Edge Cases / Protocol Bugs** | **Argon 4** | High | Deep deductive reasoning on tricky race conditions. |
 
 ---
 
