@@ -1,0 +1,19 @@
+{
+  "name": "cadence",
+  "version": "0.1.0",
+  "description": "Modern, low-latency Apple Music Connect companion for macOS & iOS",
+  "type": "module",
+  "main": "src/engine/bridge.js",
+  "scripts": {
+    "test:bridge": "node test-bridge.js"
+  },
+  "keywords": [
+    "apple-music",
+    "remote",
+    "macOS",
+    "jxa",
+    "cadence"
+  ],
+  "author": "",
+  "license": "MIT"
+}

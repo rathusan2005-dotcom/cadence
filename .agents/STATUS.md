@@ -7,17 +7,16 @@
 ## 📍 Current Position
 - **Current Version**: `v0.1.0 BETA`
 - **Active Stage**: Phase 1 — Backend & Core Logic
-- **Active Milestone**: **Milestone 1: Core Mac Engine (JXA Driver & State Bridge)**
+- **Active Milestone**: **Milestone 2: WebSocket + REST Server**
 - **Recommended Model**: **Gemini Flash 3.8** (Effort: **Medium**)
-- **Status**: Ready for implementation
+- **Status**: Milestone 1 verified. Ready for Milestone 2.
 
 ---
 
 ## 🎯 Immediate Next Task for Incoming Agent
-1. Create `bridge.js` in `/Users/rath/Documents/GitHub/cadence/src/engine/`:
-   - Implement `getState()`, `executeAction(action, payload)`, `getArtwork(trackId)`, and `getPlaylists()`.
-2. Create automated CLI verification runner `test-bridge.js`.
-3. Run verification against the live macOS `Music.app` to confirm sub-20ms response time.
+1. Setup local HTTP + WebSocket server (`ws`) on port `4000`.
+2. Implement 250ms state ticker emitting atomic `STATE_UPDATE` broadcasts.
+3. Expose REST endpoints: `/api/state`, `/api/artwork`, `/api/playlists`, `/api/action`.
 
 ---
 
