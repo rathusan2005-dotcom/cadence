@@ -10,6 +10,7 @@
 - **Functionality First**: Core mechanics (playback control, zero-latency state sync, library access, queueing) must be bulletproof before aesthetic polish.
 - **"The Why" First**: Discuss the friction point and real user behavior before designing or modifying any feature.
 - **Strict Approval Rule**: Always lay out the architectural strategy and get explicit user sign-off **BEFORE** making code changes.
+- **Multi-Chat Handshake Protocol**: Every incoming agent in a new chat must read ONLY [`.agents/STATUS.md`](file:///Users/rath/Documents/GitHub/cadence/.agents/STATUS.md) on launch. Do NOT bulk-read all docs.
 
 ---
 
@@ -17,6 +18,7 @@
 
 - **Targeted Line Range Reading**: Never read whole files. Grep first, view 50–100 lines max around the target.
 - **Surgical Edits**: Pinpoint diffs and atomic edits; never rewrite entire files.
+- **Status File as Fast Index**: Keep [`.agents/STATUS.md`](file:///Users/rath/Documents/GitHub/cadence/.agents/STATUS.md) under 40 lines as the single-source-of-truth handoff between chat sessions.
 - **Changelog Hygiene**: Append new entries surgically without reading historical logs into context.
 - **Clean Root Hygiene**: No scratch files or dumps in repo root; clean temp artifacts immediately.
 
