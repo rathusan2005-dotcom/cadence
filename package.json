@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/server/server.js",
     "test:bridge": "node test-bridge.js",
-    "test:server": "node test-server.js"
+    "test:server": "node test-server.js",
+    "test:queue": "node test-queue.js"
   },
   "keywords": [
     "apple-music",

@@ -4,16 +4,25 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0c">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cadence">
+  <meta name="format-detection" content="telephone=no">
   <title>Cadence Remote</title>
+  
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png">
+  
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app-container">
-    <!-- Header -->
-    <header class="app-header">
+    <!-- Header (shared top bar) -->
+    <header class="app-header" id="appHeader">
       <div class="brand">
         <span class="brand-logo">🎵</span>
         <span class="brand-name">CADENCE</span>
@@ -37,80 +46,270 @@
       <button id="launchMusicBtn" class="btn-launch">Wake Music</button>
     </div>
 
-    <!-- Main Player Dashboard -->
-    <main class="player-dashboard">
-      <!-- Artwork Section -->
-      <div class="artwork-wrapper">
-        <div class="artwork-frame">
-          <img id="albumArt" class="album-art" src="/api/artwork" alt="Album Artwork">
+    <!-- MAIN VIEW CONTAINER (Base 2-Tab Workspace: Library & Queue) -->
+    <div class="views-wrapper">
+
+      <!-- VIEW 1: LIBRARY BROWSER SCREEN -->
+      <section id="libraryView" class="view-panel active">
+        <div class="library-container">
+          <!-- Search Bar -->
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input type="search" id="librarySearchInput" class="search-input" placeholder="Search playlists, artists, songs..." autocomplete="off">
+            <button id="searchClearBtn" class="search-clear hidden" aria-label="Clear Search">✕</button>
+          </div>
+
+          <!-- Pinned Playlists Shelf -->
+          <div id="pinnedSection" class="shelf-section hidden">
+            <div class="shelf-header">
+              <h2 class="shelf-title">📌 Pinned Playlists</h2>
+            </div>
+            <div id="pinnedList" class="shelf-scroll"></div>
+          </div>
+
+          <!-- Recently Added Shelf -->
+          <div id="recentSection" class="shelf-section">
+            <div class="shelf-header">
+              <h2 class="shelf-title">✨ Recently Added</h2>
+              <span class="shelf-subtitle">Latest additions to your Mac library</span>
+            </div>
+            <div id="recentList" class="recent-grid-scroll">
+              <div class="loading-placeholder">Loading recent music...</div>
+            </div>
+          </div>
+
+          <!-- All Playlists Section -->
+          <div class="shelf-section all-playlists-section">
+            <div class="shelf-header">
+              <h2 class="shelf-title">Playlists</h2>
+              <span id="playlistsCount" class="shelf-count"></span>
+            </div>
+            <div id="playlistsList" class="playlists-list">
+              <div class="loading-placeholder">Loading your Mac playlists...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: PLAYLIST / ALBUM DETAIL (full-bleed artwork hero, pinned behind scrolling sheet) -->
+      <section id="playlistDetailView" class="view-panel hero-view hidden">
+        <!-- Floating glass navigation -->
+        <div class="detail-nav-bar" id="detailNavBar">
+          <button id="playlistBackBtn" class="btn-circle-glass" aria-label="Back to Library">
+            <svg class="nav-icon" viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+          </button>
+          <span id="detailNavTitle" class="detail-nav-title"></span>
+          <button id="playlistPinBtn" class="btn-circle-glass" aria-label="Pin Playlist">
+            <span id="detailPinIcon">★</span>
+          </button>
+        </div>
+
+        <!-- Full-bleed hero: Music.app cover, or 2×2 mosaic fallback -->
+        <div class="hero detail-hero" id="detailHero">
+          <img id="detailCoverImage" class="hero-art" src="" alt="">
+          <div class="hero-scrim"></div>
+        </div>
+
+        <div class="detail-sheet">
+          <div class="playlist-hero">
+            <h1 id="detailTitle" class="detail-title"></h1>
+
+            <div class="detail-meta">
+              <p id="detailCurator" class="detail-curator">Curated Library</p>
+              <p id="detailTracksCount" class="detail-count"></p>
+            </div>
+
+            <!-- Apple-Style Action Cluster -->
+            <div class="detail-actions">
+              <button id="playlistShuffleBtn" class="btn-action-circle" aria-label="Shuffle Playlist">
+                <svg class="action-icon" viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+              </button>
+
+              <button id="playlistPlayBtn" class="btn-action-play" aria-label="Play Playlist">
+                <svg class="action-icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <span>Play</span>
+              </button>
+
+              <button id="playlistCheckBtn" class="btn-action-circle active-check" aria-label="Playlist Saved">
+                <svg class="action-icon" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Playlist Track List -->
+          <div class="tracklist-container">
+            <div id="playlistTracksList" class="tracklist">
+              <div class="loading-placeholder">Loading songs...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- QUEUE VIEW -->
+      <section id="queueView" class="view-panel hidden">
+        <div class="queue-hero">
+          <div class="queue-hero-label">Now Playing</div>
+          <div class="queue-hero-card">
+            <img id="queueHeroArt" class="queue-hero-art" src="/api/artwork" alt="">
+            <div class="track-info">
+              <div id="queueHeroTitle" class="track-name">Not Playing</div>
+              <div id="queueHeroArtist" class="track-by"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="queue-section">
+          <div class="queue-section-head">
+            <h2 class="queue-section-title">Up Next <span id="queueCount" class="shelf-count"></span></h2>
+            <button id="queueClearBtn" class="queue-clear hidden">Clear</button>
+          </div>
+          <div id="queueList" class="queue-list"></div>
+        </div>
+
+        <div id="upcomingSection" class="queue-section hidden">
+          <div class="queue-section-head">
+            <h2 class="queue-section-title">Upcoming from Playlist</h2>
+          </div>
+          <div id="upcomingList" class="tracklist upcoming-list"></div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- FLOATING MINI-PLAYER PILL -->
+    <div id="miniPlayer" class="mini-player">
+      <div class="mini-player-left" id="miniPlayerClickZone">
+        <img id="miniArt" class="mini-art" src="/api/artwork" alt="Mini Artwork">
+        <div class="mini-info">
+          <div id="miniTitle" class="mini-title">Not Playing</div>
+          <div id="miniArtist" class="mini-artist">Cadence Host</div>
         </div>
       </div>
+      <div class="mini-controls">
+        <button id="miniPlayPauseBtn" class="btn-mini-control" aria-label="Play or Pause">
+          <svg id="miniPlayIcon" class="mini-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="miniPauseIcon" class="mini-icon hidden" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+        <button id="miniNextBtn" class="btn-mini-control" aria-label="Next Track">
+          <svg class="mini-icon" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+      </div>
+    </div>
 
-      <!-- Track Info -->
-      <div class="track-details">
-        <div class="title-container">
-          <h1 id="trackTitle" class="track-title">Not Playing</h1>
+    <!-- FLOATING BOTTOM TAB BAR (2-Tab Workspace: Library & Queue) -->
+    <nav class="bottom-tab-bar" id="bottomTabBar">
+      <button id="tabLibrary" class="tab-item active" aria-label="Library View">
+        <svg class="tab-icon" viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>
+        <span class="tab-label">Library</span>
+      </button>
+
+      <button id="tabQueue" class="tab-item" aria-label="Queue View">
+        <svg class="tab-icon" viewBox="0 0 24 24"><path d="M3 13h12v-2H3v2zm0-6v2h18V7H3zm0 10h8v-2H3v2zm14-2v6l5-3-5-3z"/></svg>
+        <span class="tab-label">Queue</span>
+        <span id="queueTabBadge" class="tab-badge hidden">0</span>
+      </button>
+    </nav>
+
+    <!-- NOW PLAYING MODAL SHEET (Expanded by default; swipe down to dismiss) -->
+    <div id="npSheetBackdrop" class="np-sheet-backdrop open"></div>
+    <section id="nowPlayingView" class="np-sheet hero-view open" aria-label="Now Playing">
+      <header class="np-top-bar">
+        <div class="brand">
+          <span class="brand-logo">🎵</span>
+          <span class="brand-name">CADENCE</span>
+          <span class="version-tag">v0.1.0</span>
         </div>
-        <p id="trackArtist" class="track-artist">Apple Music Mac Host</p>
-        <p id="trackAlbum" class="track-album"></p>
-      </div>
-
-      <!-- Scrubber Section -->
-      <div class="scrubber-section">
-        <div class="slider-container">
-          <input type="range" id="progressBar" class="range-slider progress-slider" min="0" max="100" value="0" step="0.1">
+        <button id="npGrabberBtn" class="np-grabber" aria-label="Minimize Now Playing">
+          <span class="np-grabber-bar"></span>
+        </button>
+        <div id="npConnectionBadge" class="connection-pill disconnected">
+          <span class="status-dot"></span>
+          <span id="npConnectionText" class="status-label">Connecting</span>
         </div>
-        <div class="timestamp-row">
-          <span id="elapsedTime" class="timestamp">0:00</span>
-          <span id="remainingTime" class="timestamp">-0:00</span>
+      </header>
+
+      <main class="player-dashboard">
+        <!-- Full-bleed Artwork Hero -->
+        <div class="hero">
+          <img id="albumArt" class="hero-art album-art" src="/api/artwork" alt="Album Artwork">
+          <div class="hero-scrim"></div>
         </div>
-      </div>
 
-      <!-- Transport Controls -->
-      <div class="transport-controls">
-        <button id="shuffleBtn" class="btn-icon" aria-label="Shuffle">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
-        </button>
+        <div class="np-body">
+          <!-- Track Info -->
+          <div class="track-details">
+            <div class="title-container">
+              <h1 id="trackTitle" class="track-title">Not Playing</h1>
+            </div>
+            <p id="trackArtist" class="track-artist">Apple Music Mac Host</p>
+            <p id="trackAlbum" class="track-album"></p>
+          </div>
 
-        <button id="prevBtn" class="btn-icon btn-step" aria-label="Previous">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-        </button>
+          <!-- Scrubber Section -->
+          <div class="scrubber-section">
+            <div class="slider-container">
+              <input type="range" id="progressBar" class="range-slider progress-slider" min="0" max="100" value="0" step="0.1">
+            </div>
+            <div class="timestamp-row">
+              <span id="elapsedTime" class="timestamp">0:00</span>
+              <span id="remainingTime" class="timestamp">-0:00</span>
+            </div>
+          </div>
 
-        <button id="playPauseBtn" class="btn-play-pause" aria-label="Play or Pause">
-          <svg id="playIcon" class="icon icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-          <svg id="pauseIcon" class="icon icon-pause hidden" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-        </button>
+          <!-- Transport Controls -->
+          <div class="transport-controls">
+            <button id="shuffleBtn" class="btn-icon" aria-label="Shuffle">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+            </button>
 
-        <button id="nextBtn" class="btn-icon btn-step" aria-label="Next">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-        </button>
+            <button id="prevBtn" class="btn-icon btn-step" aria-label="Previous">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+            </button>
 
-        <button id="repeatBtn" class="btn-icon" aria-label="Repeat">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
-          <span id="repeatBadge" class="repeat-badge hidden">1</span>
-        </button>
-      </div>
+            <button id="playPauseBtn" class="btn-play-pause" aria-label="Play or Pause">
+              <svg id="playIcon" class="icon icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <svg id="pauseIcon" class="icon icon-pause hidden" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            </button>
 
-      <!-- Host Hardware Routing Badge -->
-      <div class="routing-badge">
-        <svg class="icon-mac" viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
-        <span id="speakerLabel">Playing on Mac Speakers</span>
-      </div>
+            <button id="nextBtn" class="btn-icon btn-step" aria-label="Next">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+            </button>
 
-      <!-- Volume Section -->
-      <div class="volume-section">
-        <button id="muteBtn" class="btn-icon btn-volume" aria-label="Mute Toggle">
-          <svg id="volHighIcon" class="icon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
-          <svg id="volMuteIcon" class="icon hidden" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
-        </button>
-        <div class="slider-container">
-          <input type="range" id="volumeSlider" class="range-slider volume-slider" min="0" max="100" value="100">
+            <button id="repeatBtn" class="btn-icon" aria-label="Repeat">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+              <span id="repeatBadge" class="repeat-badge hidden">1</span>
+            </button>
+          </div>
+
+          <!-- Volume Section (Clean floating controls, no pill container) -->
+          <div class="volume-section">
+            <button id="muteBtn" class="btn-icon btn-volume" aria-label="Mute Toggle">
+              <svg id="volHighIcon" class="icon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+              <svg id="volMuteIcon" class="icon hidden" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
+            </button>
+            <div class="slider-container">
+              <input type="range" id="volumeSlider" class="range-slider volume-slider" min="0" max="100" value="100">
+            </div>
+            <span id="volumePercent" class="volume-label">100%</span>
+          </div>
         </div>
-        <span id="volumePercent" class="volume-label">100%</span>
-      </div>
-    </main>
+      </main>
+    </section>
+
   </div>
 
+    <!-- TRACK ACTION SHEET -->
+    <div id="trackSheetBackdrop" class="sheet-backdrop"></div>
+    <div id="trackSheet" class="action-sheet" role="dialog" aria-hidden="true" aria-label="Track actions">
+      <div id="trackSheetTitle" class="action-sheet-title"></div>
+      <button id="sheetPlayNext" class="action-sheet-btn">Play Next</button>
+      <button id="sheetPlayLater" class="action-sheet-btn">Play Later</button>
+      <button id="sheetCancel" class="action-sheet-btn cancel">Cancel</button>
+    </div>
+    <div id="queueToast" class="queue-toast" role="status"></div>
+
+  <script src="hero.js"></script>
+  <script src="queue.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

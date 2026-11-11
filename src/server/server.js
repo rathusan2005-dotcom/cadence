@@ -14,9 +14,14 @@ import {
   getState,
   executeAction,
   getArtwork,
+  getPlaylistArtwork,
   getPlaylists,
-  getPlaylistTracks
+  getPlaylistTracks,
+  getRecentTracks,
+  getAlbumTracks,
+  getUpcoming
 } from '../engine/bridge.js';
+import * as queue from '../engine/queue.js';
 
 export const DEFAULT_PORT = 4000;
 const TICK_INTERVAL_MS = 250;
@@ -55,6 +60,55 @@ let wssInstance = null;
 let tickerTimer = null;
 let lastKnownState = null;
 let lastBroadcastTimestamp = 0;
+let tickBusy = false;
+let advancing = false;
+const END_WINDOW_SECONDS = 4;
+
+/**
+ * True when the previously playing track was within the end window and the player
+ * has since moved to another track (or stopped) — i.e. it finished, not a mid-song switch.
+ */
+function trackEndedNaturally(prev, next) {
+  if (!prev || !next || prev.playerState !== 'playing' || !prev.track) return false;
+  const remaining = (prev.track.duration || 0) - (prev.position || 0);
+  if (remaining > END_WINDOW_SECONDS) return false;
+  return next.playerState === 'stopped' || next.track?.id !== prev.track.id;
+}
+
+/**
+ * Play the head of the priority queue. Guarded against concurrent/double triggers.
+ * Unplayable items are dropped so the queue can never get stuck.
+ */
+async function playQueueHead() {
+  if (advancing) return false;
+  advancing = true;
+  try {
+    const head = queue.peek();
+    if (!head) return false;
+    let ok = false;
+    try {
+      const res = await executeAction('playTrack', { trackId: head.id });
+      ok = Boolean(res.success);
+    } catch (err) {
+      console.error('[Cadence Queue] advance failed:', err.message);
+    }
+    queue.removeItem(head.qid);
+    return ok;
+  } finally {
+    advancing = false;
+  }
+}
+
+/**
+ * Execute an action; 'next' consumes the priority queue first when it has items.
+ */
+async function runAction(action, payload) {
+  if (action === 'next' && queue.peek()) {
+    const ok = await playQueueHead();
+    if (ok) return { success: true, fromQueue: true };
+  }
+  return executeAction(action, payload);
+}
 
 /**
  * Determine if the playback state has meaningfully changed since last broadcast.
@@ -104,10 +158,21 @@ export function broadcast(payload) {
 function startTicker() {
   stopTicker();
   tickerTimer = setInterval(async () => {
+    if (tickBusy) return;
+    tickBusy = true;
     try {
-      const currentState = await getState();
+      let currentState = await getState();
+      const prev = lastKnownState;
+
+      // Auto-advance: a track finished on its own and the priority queue has items
+      if (queue.peek() && trackEndedNaturally(prev, currentState)) {
+        if (await playQueueHead()) {
+          currentState = await getState();
+        }
+      }
+
       const now = Date.now();
-      const changed = hasStateChanged(lastKnownState, currentState);
+      const changed = hasStateChanged(prev, currentState);
       const forceSync = (now - lastBroadcastTimestamp) > FORCE_SYNC_INTERVAL_MS;
 
       if (changed || forceSync) {
@@ -117,9 +182,13 @@ function startTicker() {
           type: 'STATE_UPDATE',
           data: currentState
         });
+      } else {
+        lastKnownState = currentState;
       }
     } catch (err) {
       console.error('Ticker error:', err);
+    } finally {
+      tickBusy = false;
     }
   }, TICK_INTERVAL_MS);
 }
@@ -166,7 +235,7 @@ function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization'
   });
   res.end(JSON.stringify(data));
@@ -232,6 +301,9 @@ export async function startServer(port = DEFAULT_PORT) {
     return { server: serverInstance, wss: wssInstance, port };
   }
 
+  queue.loadQueue();
+  queue.onQueueChange(q => broadcast({ type: 'QUEUE_UPDATE', data: q }));
+
   // Pre-fetch initial state
   lastKnownState = await getState();
   lastBroadcastTimestamp = Date.now();
@@ -241,7 +313,7 @@ export async function startServer(port = DEFAULT_PORT) {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         'Access-Control-Max-Age': '86400'
       });
@@ -304,11 +376,38 @@ export async function startServer(port = DEFAULT_PORT) {
       return;
     }
 
+    // 3.1. Playlist's own Music.app cover (404 → client builds a 2×2 mosaic fallback)
+    if (pathname === '/api/playlist-artwork') {
+      const playlistId = parsedUrl.searchParams.get('id');
+      const buf = await getPlaylistArtwork(playlistId);
+      if (buf && buf.length > 0) {
+        res.writeHead(200, {
+          'Content-Type': 'image/jpeg',
+          'Content-Length': buf.length,
+          'Cache-Control': 'public, max-age=300',
+          'Access-Control-Allow-Origin': '*'
+        });
+        res.end(buf);
+      } else {
+        sendJson(res, 404, { error: 'No dedicated cover', id: playlistId });
+      }
+      return;
+    }
+
     // 4. Playlists Catalog
     if (pathname === '/api/playlists') {
       const force = parsedUrl.searchParams.get('refresh') === 'true';
       const playlists = await getPlaylists(force);
       sendJson(res, 200, playlists);
+      return;
+    }
+
+    // 4.1. Recently Added Tracks
+    if (pathname === '/api/recent') {
+      const force = parsedUrl.searchParams.get('refresh') === 'true';
+      const limit = parseInt(parsedUrl.searchParams.get('limit') || '20', 10);
+      const recent = await getRecentTracks(limit, force);
+      sendJson(res, 200, recent);
       return;
     }
 
@@ -318,6 +417,58 @@ export async function startServer(port = DEFAULT_PORT) {
       const playlistId = decodeURIComponent(playlistTracksMatch[1]);
       const tracks = await getPlaylistTracks(playlistId);
       sendJson(res, 200, tracks);
+      return;
+    }
+
+    // 5.1. Album Tracks Detail: /api/albums/:name/tracks
+    const albumTracksMatch = pathname.match(/^\/api\/albums\/([^/]+)\/tracks$/);
+    if (albumTracksMatch) {
+      const albumName = decodeURIComponent(albumTracksMatch[1]);
+      const tracks = await getAlbumTracks(albumName);
+      sendJson(res, 200, tracks);
+      return;
+    }
+
+    // 5.2. Cadence Smart Queue
+    if (pathname === '/api/queue' && req.method === 'GET') {
+      sendJson(res, 200, queue.getQueue());
+      return;
+    }
+    if (pathname === '/api/upcoming' && req.method === 'GET') {
+      const limit = parseInt(parsedUrl.searchParams.get('limit') || '10', 10);
+      sendJson(res, 200, await getUpcoming(limit));
+      return;
+    }
+    if (pathname === '/api/queue/next' || pathname === '/api/queue/later') {
+      if (req.method !== 'POST') { sendJson(res, 405, { error: 'Method Not Allowed' }); return; }
+      try {
+        const body = await parseJsonBody(req);
+        const item = pathname.endsWith('/next') ? queue.playNext(body.track) : queue.playLater(body.track);
+        sendJson(res, 200, { success: true, item, queue: queue.getQueue() });
+      } catch (err) {
+        sendJson(res, 400, { success: false, error: err.message });
+      }
+      return;
+    }
+    if (pathname === '/api/queue/reorder' && req.method === 'PUT') {
+      try {
+        const body = await parseJsonBody(req);
+        const ok = queue.reorder(body.qid, body.toIndex);
+        sendJson(res, ok ? 200 : 404, { success: ok, queue: queue.getQueue() });
+      } catch (err) {
+        sendJson(res, 400, { success: false, error: err.message });
+      }
+      return;
+    }
+    if (pathname === '/api/queue' && req.method === 'DELETE') {
+      queue.clearQueue();
+      sendJson(res, 200, { success: true, queue: [] });
+      return;
+    }
+    const queueItemMatch = pathname.match(/^\/api\/queue\/([^/]+)$/);
+    if (queueItemMatch && req.method === 'DELETE') {
+      const ok = queue.removeItem(decodeURIComponent(queueItemMatch[1]));
+      sendJson(res, ok ? 200 : 404, { success: ok, queue: queue.getQueue() });
       return;
     }
 
@@ -331,7 +482,7 @@ export async function startServer(port = DEFAULT_PORT) {
           return;
         }
 
-        const result = await executeAction(action, payload);
+        const result = await runAction(action, payload);
         
         // Immediately fetch and broadcast state update on action
         const newState = await getState();
@@ -375,6 +526,8 @@ export async function startServer(port = DEFAULT_PORT) {
       console.error('[Cadence WS] Error sending initial state:', err);
     }
 
+    ws.send(JSON.stringify({ type: 'QUEUE_UPDATE', data: queue.getQueue() }));
+
     ws.on('message', async (raw) => {
       try {
         const msg = JSON.parse(raw.toString());
@@ -390,7 +543,7 @@ export async function startServer(port = DEFAULT_PORT) {
         }
 
         if (action) {
-          await executeAction(action, payload);
+          await runAction(action, payload);
           const newState = await getState();
           lastKnownState = newState;
           lastBroadcastTimestamp = Date.now();

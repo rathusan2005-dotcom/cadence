@@ -91,9 +91,17 @@ async function runTest() {
   const cssRes = await fetch(`${baseUrl}/style.css`);
   console.log(`    ↳ GET /style.css : Status ${cssRes.status} (${(await cssRes.text()).length} bytes)`);
 
+  const heroRes = await fetch(`${baseUrl}/hero.js`);
+  const heroContent = await heroRes.text();
+  console.log(`    ↳ GET /hero.js : Status ${heroRes.status} (${heroContent.length} bytes)`);
+
   const jsRes = await fetch(`${baseUrl}/app.js`);
   const jsContent = await jsRes.text();
   console.log(`    ↳ GET /app.js : Status ${jsRes.status} (${jsContent.length} bytes)`);
+
+  // Test GET /api/playlist-artwork
+  const plArtRes = await fetch(`${baseUrl}/api/playlist-artwork?id=NONEXISTENT_TEST_ID`);
+  console.log(`    ↳ GET /api/playlist-artwork (404 expected): Status ${plArtRes.status}`);
 
   // 7. Test WebSocket Connection & Real-time State Updates
   console.log('\n[8] Testing WebSocket connection and message protocol...');

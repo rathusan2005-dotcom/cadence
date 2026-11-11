@@ -38,3 +38,27 @@ Setting up the architectural foundation for Cadence—an ultra-responsive, zero-
 - 🎚️ **Complete Hardware Transport Control**: Integrated Play/Pause, Next, Previous (smart 2-phase rewind), Volume slider, Mute toggle, Shuffle, and Repeat.
 - 🔒 **Strict Audio Isolation**: Verified 0 `<audio>` elements on mobile; 100% of audio output remains locked to Mac speakers/DAC.
 - 🔄 **Zero-Lag Visibility Reconnect**: Automatically re-syncs state immediately when iPhone is unlocked or Safari tab is focused.
+
+### 📚 Cadence v0.1.0 BETA — Milestone 4: Apple Liquid Glass UI & Library Navigation — *2026-11-10*
+- 🎨 **Modern Apple Liquid Glass UI**: Implemented dual-tab navigation (`Now Playing` vs `Library`) with frosted glass depth, floating bottom tab bar, and ambient radial glow.
+- 📌 **Pinned Playlists Shelf**: Added one-tap pin toggle (`localStorage`) keeping favorite playlists pinned at the top of the Library tab.
+- 🚗 **3-Row CarPlay / Apple TV Recent Albums Grid**: Replaced stretching track cards with a compact, 3-row horizontal grid grouping tracks by distinct Album/Single with 1-tap `playAlbum` dispatch.
+- 📁 **Folder Hierarchy Grouping**: Added collapsible frosted glass folders for categorized playlists (`random playlist`, `4ALEENA`, `apple playlists`) eliminating clutter.
+- ⏯️ **Unified Transport Dispatch**: Patched action casing and sandboxed artwork permission errors for instant Play/Pause toggle and zero-lag JPEG streaming.
+- 🌊 **Bleeding Editorial Playlist View**: Recreated the iOS 18+ playlist screen with oversized editorial typography, dynamic atmospheric gradient hero, circular shuffle, white Play pill, and tracklist with animated equalizer bars on active tracks.
+- 💊 **Floating Mini-Player Pill**: Docked frosted glass capsule floating above the bottom tab bar showing current track, thumbnail, play/pause, and next track with tap-to-expand.
+
+- Add Cadence Smart Priority Queue, auto-advance, and Queue tab UI — v0.1.0 BETA [feat/queue]
+- Add iOS PWA manifest, high-res Apple Touch icons, bounce locks, and sub-30ms phone unlock reconnection — v0.1.0 BETA [feat/pwa]
+
+### 💎 Cadence v0.1.0 BETA — Milestone 7: Apple Liquid Glass UI, Spring Physics & Final Polish — *2026-11-10*
+- 🖼️ **Full-Bleed Artwork Hero (`src/client/hero.js`, `style.css`)**: Replaced artificial ambient aura with Apple's edge-to-edge top ~41% hero header that melts directly into the sampled artwork canvas across Now Playing, Playlist, and Album detail views.
+- ⚖️ **Dynamic Contrast Engine**: Real-time canvas sampler extracts bottom-edge RGB values and calculates WCAG relative luminance to deterministically pick pure `#ffffff` or `#000000` text without tinting or darkening.
+- 🎨 **Music.app Cover + 2×2 Mosaic Fallback**: Dedicated endpoint `/api/playlist-artwork` extracts custom playlist covers via JXA; automatically stitches a 2×2 mosaic from the first 4 track artworks when no dedicated cover exists.
+- 📌 **Pinned Hero with Parallax Sheet**: Pinned hero header behind scrolling tracklist sheet with real-time opacity fade, scale factor, and frosted glass navigation bar revealing title on scroll.
+- 🌀 **Linear Spring Physics & Haptics**: Implemented native CSS `linear()` spring easings with overshoot bezier fallbacks (`--spring`, `--spring-soft`), tactile micro-scaling (`scale: 0.88`), and title marquee animation for overflowing text.
+- 🚀 **Batched JXA Track Fetching**: Optimized playlist track property extraction to single Apple Events per property, dropping 780-song fetch latency from 52s down to ~200ms.
+- 📲 **Swipeable Now Playing Sheet & 2-Tab Navigation**: Promoted Now Playing to an always-accessible modal sheet (expanded on launch) with 1:1 swipe-down dismissal revealing a streamlined 2-tab workspace (`Library` | `Queue`) and persistent Mini-Player; removed Mac Speakers badge and volume container background for cleaner spacing.
+- 🎚️ **Calmer Sheet Motion**: Now Playing open/dismiss now uses a 0.7s zero-overshoot UIKit-style curve (`--sheet-ease`) instead of the bouncy spring.
+- 👆 **Track Swipe Gesture**: Swipe left/right below the artwork to skip next/previous; sliders get an invisible touch buffer so scrubbing never skips.
+- 💿 **Album Track Order**: Album track lists now sort by disc and track number. (A host-side album/playlist playback session was tried and rolled back: advancing via `track.play()` wiped the native Music.app queue.)

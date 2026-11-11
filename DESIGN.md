@@ -5,9 +5,11 @@
 ---
 
 ## 🔮 1. Core Visual Principles
-1. **Dynamic Ambient Aura**: The background is not static. It renders a subtle, blurred, flowing radial aura sampled from the currently playing album art's dominant colors.
-2. **Liquid Glass Layers**: Frosted translucent surfaces (`backdrop-filter: blur(28px) -webkit-backdrop-filter: blur(28px)`) with delicate 0.5px white borders (`rgba(255, 255, 255, 0.12)`).
-3. **Tactile Spring Micro-Interactions**: Buttons feel physically springy upon touch (`scale: 0.94` on active touch, 450ms spring release curve).
+1. **Full-Bleed Artwork Hero & Sampled Canvas**: The top ~41% of the screen is an edge-to-edge artwork hero extending under the status bar. The artwork fades seamlessly into a solid background color sampled from the art's lower edge with zero artificial tinting or darkening.
+2. **Dynamic Contrast Engine**: Text and foreground elements dynamically compute relative WCAG luminance against the background color, picking pure white (`#ffffff`) or pure black (`#000000`) for guaranteed contrast.
+3. **Liquid Glass Layers**: Frosted translucent surfaces (`backdrop-filter: blur(28px) saturate(1.6) -webkit-backdrop-filter: blur(28px) saturate(1.6)`) with delicate specular hairline borders (`rgba(255, 255, 255, 0.18)`).
+4. **Tactile Spring Micro-Interactions**: Real spring physics curves via CSS `linear()` and overshoot beziers (`--spring`, `--spring-soft`), 450ms–550ms spring release, micro-scaling (`scale: 0.88` to `0.94`) on active touch, and seamless title marquee.
+5. **Cover Art Fallback Hierarchy**: Dedicated Music.app playlist artwork first; automatic 2×2 mosaic stitched from track art when no custom cover exists.
 
 ---
 

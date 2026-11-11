@@ -6,25 +6,24 @@
 
 ## 📍 Current Position
 - **Current Version**: `v0.1.0 BETA`
-- **Active Stage**: Phase 2 — Mobile Client UI & Library Navigation
-- **Active Milestone**: **Milestone 4: Library & Playlist Browser**
-- **Recommended Model**: **Gemini Flash 3.8** (or **Claude 3.5 Sonnet** for UI)
-- **Status**: Milestones 1–3 complete. Remote running live on port 4000.
+- **Active Stage**: Phase 3 — iOS Ergonomics & Polish (All 7 Milestones Completed!)
+- **Active Milestone**: **Milestone 7: Apple Liquid Glass UI, Spring Physics & Final Polish** (Completed)
+- **Recommended Model**: **Gemini 3.8 Flash** (for routine maintenance & verification)
+- **Status**: Swipeable Now Playing sheet (slow no-bounce transitions), track swipe-to-skip live on port `4000`.
 
 ---
 
 ## 🎯 Immediate Next Task for Incoming Agent
-1. Implement Library & Playlist browser tab in `src/client/`.
-2. Connect live search filter across 80+ Mac playlists.
-3. Add playlist track drill-down with one-tap playback dispatch.
+1. User testing & feedback on iPhone via `http://<mac-ip>:4000`.
+2. Ready for v1.0 Release candidate packaging.
 
 ---
 
 ## 🔑 Key Architectural Invariants
-- **Port**: `4000` (`http://cadence.local:4000`)
+- **Port**: `4000` (`http://cadence.local:4000` or local LAN IP)
 - **Bridge Technology**: JXA (`osascript -l JavaScript`) — zero assistive access permissions needed.
 - **Phone Audio Isolation**: STRICTLY ZERO `<audio>` tags on phone; all audio locked to Mac hardware.
-- **Model Plan**: Gemini Flash for Milestones 1–4 (backend & logic); Claude Sonnet/Opus for Milestones 5–7 (Apple Liquid Glass UI & spring physics).
+- **Hero Engine**: Top ~41% full-bleed hero, raw bottom-edge RGB sampling, adaptive WCAG B/W text contrast.
 
 ---
 

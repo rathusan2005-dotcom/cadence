@@ -183,7 +183,8 @@ export async function executeAction(action, payload = {}) {
   }
 
   switch (action) {
-    case 'playpause': {
+    case 'playpause':
+    case 'playPause': {
       await runJXA('Application("Music").playpause();');
       return { success: true };
     }
@@ -204,7 +205,7 @@ export async function executeAction(action, payload = {}) {
       const script = `
 (() => {
   const music = Application("Music");
-  if (music.playerState() !== "stopped" && music.playerPosition() > 3) {
+  if (!${Boolean(payload.force)} && music.playerState() !== "stopped" && music.playerPosition() > 3) {
     music.playerPosition = 0;
   } else {
     music.previousTrack();
@@ -258,6 +259,28 @@ export async function executeAction(action, payload = {}) {
       const res = await runJXA(script);
       return { success: res === 'true' };
     }
+    case 'playAlbum': {
+      const album = String(payload.album || '').trim();
+      if (!album) return { success: false, error: 'Missing album' };
+      const script = `
+(() => {
+  const music = Application("Music");
+  const target = "${album.replace(/"/g, '\\"')}";
+  const list = music.tracks.whose({ album: target })();
+  if (list && list.length > 0) {
+    list[0].play();
+    return true;
+  }
+  return false;
+})()
+`;
+      const res = await runJXA(script);
+      return { success: res === 'true' };
+    }
+    case 'stop': {
+      await runJXA('Application(\"Music\").stop();');
+      return { success: true };
+    }
     case 'playTrack': {
       const id = String(payload.trackId || '').trim();
       if (!id) return { success: false, error: 'Missing trackId' };
@@ -297,7 +320,7 @@ export async function getArtwork(trackId) {
   const running = await isMusicRunning();
   if (!running) return null;
 
-  const tempFile = path.join(os.tmpdir(), `cadence_art_${trackId}_${Date.now()}.jpg`);
+  const tempFile = path.join('/tmp', `cadence_art_${trackId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`);
 
   const appleScript = `
 tell application "Music"
@@ -333,6 +356,64 @@ end tell
   }
 }
 
+const PLAYLIST_ART_TTL_MS = 5 * 60 * 1000;
+const playlistArtworkCache = new Map(); // playlistId -> { buf: Buffer|null, ts: number }
+
+/**
+ * Retrieve the dedicated cover image Music.app holds for a playlist (custom or curated cover).
+ * Returns null when the playlist has no cover of its own so the client can build a mosaic instead.
+ * Results (including misses) are cached briefly so edited covers still show up.
+ * @param {string} playlistId
+ * @returns {Promise<Buffer|null>}
+ */
+export async function getPlaylistArtwork(playlistId) {
+  if (!playlistId) return null;
+
+  const hit = playlistArtworkCache.get(playlistId);
+  if (hit && Date.now() - hit.ts < PLAYLIST_ART_TTL_MS) return hit.buf;
+
+  const running = await isMusicRunning();
+  if (!running) return null;
+
+  const safeId = String(playlistId).replace(/[^A-Za-z0-9]/g, '');
+  const tempFile = path.join('/tmp', `cadence_plart_${safeId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`);
+
+  const appleScript = `
+tell application "Music"
+  try
+    set targetPlaylist to first user playlist whose persistent ID is "${safeId}"
+  on error
+    return "NO_ART"
+  end try
+  if (count of artworks of targetPlaylist) > 0 then
+    set rawArt to raw data of artwork 1 of targetPlaylist
+    set targetFile to (open for access (POSIX file "${tempFile}") with write permission)
+    set eof targetFile to 0
+    write rawArt to targetFile
+    close access targetFile
+    return "SUCCESS"
+  end if
+  return "NO_ART"
+end tell
+`;
+
+  try {
+    const { stdout } = await execFileAsync('osascript', ['-e', appleScript]);
+    let buf = null;
+    if (stdout.trim() === 'SUCCESS') {
+      buf = await fs.readFile(tempFile);
+      if (buf.length === 0) buf = null;
+    }
+    playlistArtworkCache.set(playlistId, { buf, ts: Date.now() });
+    return buf;
+  } catch (err) {
+    console.error(`Playlist artwork extraction failed for ${playlistId}:`, err);
+    return null;
+  } finally {
+    await fs.unlink(tempFile).catch(() => {});
+  }
+}
+
 /**
  * Fetch all user playlists with in-memory caching.
  * @param {boolean} forceRefresh 
@@ -350,10 +431,31 @@ export async function getPlaylists(forceRefresh = false) {
   const script = `
 (() => {
   const music = Application("Music");
-  const playlists = music.userPlaylists();
-  const ids = playlists.map(p => p.persistentID());
-  const names = playlists.map(p => p.name());
-  return JSON.stringify(names.map((name, i) => ({ id: ids[i], name })));
+  const pls = music.userPlaylists();
+  const res = [];
+  for (let i = 0; i < pls.length; i++) {
+    const p = pls[i];
+    const name = p.name();
+    if (name === "Music" || name === "Music Videos") continue;
+    let folder = null;
+    try { folder = p.parent().name(); } catch(e) {}
+    let firstTrackId = null;
+    let count = 0;
+    try {
+      count = p.tracks.length;
+      if (count > 0) {
+        firstTrackId = p.tracks[0].persistentID();
+      }
+    } catch(e) {}
+    res.push({
+      id: p.persistentID(),
+      name: name,
+      tracksCount: count,
+      folder: folder,
+      firstTrackId: firstTrackId
+    });
+  }
+  return JSON.stringify(res);
 })()
 `;
 
@@ -384,12 +486,15 @@ export async function getPlaylistTracks(playlistId) {
   const targetId = "${playlistId.replace(/"/g, '\\"')}";
   const pl = music.playlists.whose({ persistentID: targetId })()[0];
   if (!pl) return "[]";
-  const tracks = pl.tracks();
-  return JSON.stringify(tracks.map(t => ({
-    id: t.persistentID(),
-    name: t.name(),
-    artist: t.artist(),
-    duration: t.duration()
+  // Batched property fetch: one Apple Event per property instead of one per track (52s → <100ms on 781 tracks)
+  const T = pl.tracks;
+  const ids = T.persistentID(), names = T.name(), artists = T.artist(), albums = T.album(), durations = T.duration();
+  return JSON.stringify(ids.map((id, i) => ({
+    id: id,
+    name: names[i],
+    artist: artists[i],
+    album: albums[i],
+    duration: durations[i]
   })));
 })()
 `;
@@ -399,6 +504,138 @@ export async function getPlaylistTracks(playlistId) {
     return JSON.parse(raw);
   } catch (err) {
     console.error(`Failed to get tracks for playlist ${playlistId}:`, err);
+    return [];
+  }
+}
+
+/**
+ * Fetch all tracks belonging to a specific album.
+ * @param {string} albumName
+ * @returns {Promise<Array<{ id: string, name: string, artist: string, duration: number }>>}
+ */
+export async function getAlbumTracks(albumName) {
+  if (!albumName) return [];
+  const running = await isMusicRunning();
+  if (!running) return [];
+
+  const script = `
+(() => {
+  const music = Application("Music");
+  const target = "${albumName.replace(/"/g, '\\"')}";
+  const T = music.tracks.whose({ album: target });
+  const ids = T.persistentID(), names = T.name(), artists = T.artist(), durations = T.duration();
+  const trackNums = T.trackNumber(), discNums = T.discNumber();
+  return JSON.stringify(ids.map((id, i) => ({
+    id: id,
+    name: names[i],
+    artist: artists[i],
+    album: target,
+    duration: durations[i],
+    trackNumber: trackNums[i],
+    discNumber: discNums[i]
+  })));
+})()
+`;
+
+  try {
+    const raw = await runJXA(script);
+    // Natural album order: disc, then track number
+    return JSON.parse(raw).sort((x, y) => (x.discNumber || 1) - (y.discNumber || 1) || (x.trackNumber || 0) - (y.trackNumber || 0));
+  } catch (err) {
+    console.error(`Failed to get tracks for album ${albumName}:`, err);
+    return [];
+  }
+}
+
+let recentTracksCache = null;
+let recentTracksCacheTimestamp = 0;
+const RECENT_TRACKS_CACHE_TTL_MS = 60000;
+
+/**
+ * Fetch recently added tracks from user's library.
+ * @param {number} limit
+ * @param {boolean} forceRefresh
+ * @returns {Promise<Array<{ id: string, name: string, artist: string, duration: number }>>}
+ */
+export async function getRecentTracks(limit = 20, forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && recentTracksCache && (now - recentTracksCacheTimestamp < RECENT_TRACKS_CACHE_TTL_MS)) {
+    return recentTracksCache;
+  }
+
+  const running = await isMusicRunning();
+  if (!running) return [];
+
+  const script = `
+tell application "Music"
+  set d to (current date) - (60 * days)
+  set recentList to (every track of library playlist 1 whose date added > d)
+  set out to {}
+  set c to 0
+  repeat with t in recentList
+    try
+      set end of out to ("{\\"id\\":\\"" & (persistent ID of t) & "\\",\\"name\\":\\"" & (my escapeJson(name of t)) & "\\",\\"artist\\":\\"" & (my escapeJson(artist of t)) & "\\",\\"album\\":\\"" & (my escapeJson(album of t)) & "\\",\\"duration\\":" & (duration of t) & "}")
+      set c to c + 1
+      if c ≥ ${Math.max(limit, 60)} then exit repeat
+    end try
+  end repeat
+  set AppleScript's text item delimiters to ","
+  return "[" & (out as text) & "]"
+end tell
+
+on escapeJson(txt)
+  set AppleScript's text item delimiters to "\\\\"
+  set bits to text items of txt
+  set AppleScript's text item delimiters to "\\\\\\\\"
+  set txt to bits as text
+  set AppleScript's text item delimiters to "\\""
+  set bits to text items of txt
+  set AppleScript's text item delimiters to "\\\\\\""
+  return bits as text
+end escapeJson
+`;
+
+  try {
+    const { stdout } = await execFileAsync('osascript', ['-e', script]);
+    recentTracksCache = JSON.parse(stdout.trim() || '[]');
+    recentTracksCacheTimestamp = now;
+    return recentTracksCache;
+  } catch (err) {
+    console.error('Failed to get recent tracks:', err);
+    return recentTracksCache || [];
+  }
+}
+
+/**
+ * Preview the next tracks of the active playlist/album after the current track.
+ * Returns [] when shuffle is on (order is unknowable) or nothing is playing.
+ * @param {number} limit
+ */
+export async function getUpcoming(limit = 10) {
+  const running = await isMusicRunning();
+  if (!running) return [];
+  const n = Math.max(1, Math.min(50, Number(limit) | 0 || 10));
+
+  const script = `
+(() => {
+  const music = Application("Music");
+  if (music.playerState() === "stopped" || music.shuffleEnabled()) return "[]";
+  const curId = music.currentTrack.persistentID();
+  const ids = music.currentPlaylist.tracks.persistentID();
+  const idx = ids.indexOf(curId);
+  if (idx === -1) return "[]";
+  const out = [];
+  for (let i = idx + 1; i < ids.length && out.length < ${n}; i++) {
+    const t = music.currentPlaylist.tracks[i];
+    out.push({ id: ids[i], name: t.name(), artist: t.artist(), album: t.album(), duration: t.duration() });
+  }
+  return JSON.stringify(out);
+})()
+`;
+  try {
+    return JSON.parse(await runJXA(script));
+  } catch (err) {
+    console.error('Failed to get upcoming tracks:', err.message);
     return [];
   }
 }
