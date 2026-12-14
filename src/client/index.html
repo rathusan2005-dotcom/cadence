@@ -26,7 +26,7 @@
       <div class="brand">
         <span class="brand-logo">🎵</span>
         <span class="brand-name">CADENCE</span>
-        <span class="version-tag">v1.0.1</span>
+        <span class="version-tag">v1.1.0</span>
       </div>
       <div id="connectionBadge" class="connection-pill disconnected">
         <span class="status-dot"></span>
@@ -283,6 +283,17 @@
             </div>
             <span id="volumePercent" class="volume-label">100%</span>
           </div>
+
+          <!-- Output Device / AirPlay Trigger -->
+          <div class="np-output-row">
+            <button id="outputPickerBtn" class="np-output-btn" aria-label="Audio Output">
+              <svg class="icon icon-airplay" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M12 15l5 6H7l5-6z" fill="currentColor"/>
+              </svg>
+              <span id="activeOutputLabel" class="np-output-label">Mac Speakers</span>
+            </button>
+          </div>
         </div>
       </main>
     </section>
@@ -296,6 +307,21 @@
       <button id="sheetPlayNext" class="action-sheet-btn">Play Next</button>
       <button id="sheetPlayLater" class="action-sheet-btn">Play Later</button>
       <button id="sheetCancel" class="action-sheet-btn cancel">Cancel</button>
+    </div>
+
+    <!-- AUDIO OUTPUT & AIRPLAY PICKER SHEET -->
+    <div id="outputSheetBackdrop" class="sheet-backdrop output-backdrop"></div>
+    <div id="outputSheet" class="action-sheet output-sheet" role="dialog" aria-hidden="true" aria-label="Audio Output">
+      <div class="output-sheet-header">
+        <span class="output-sheet-title">Audio Output</span>
+        <button id="outputRefreshBtn" class="output-refresh-btn" aria-label="Refresh audio outputs">
+          <svg class="icon-stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.6L4 8m0-4v4h4M4 13a8 8 0 0 0 14.5 4.6L20 16m0 4v-4h-4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div id="outputList" class="output-list">
+        <div class="output-empty">Loading audio outputs...</div>
+      </div>
+      <button id="outputSheetClose" class="action-sheet-btn cancel">Done</button>
     </div>
     <div id="queueToast" class="queue-toast" role="status"></div>
 

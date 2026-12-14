@@ -38,6 +38,16 @@
   const volumeSlider = document.getElementById('volumeSlider');
   const volumePercent = document.getElementById('volumePercent');
 
+  // DOM Elements - Audio Output Picker
+  const outputPickerBtn = document.getElementById('outputPickerBtn');
+  const activeOutputLabel = document.getElementById('activeOutputLabel');
+  const outputSheetBackdrop = document.getElementById('outputSheetBackdrop');
+  const outputSheet = document.getElementById('outputSheet');
+  const outputRefreshBtn = document.getElementById('outputRefreshBtn');
+  const outputList = document.getElementById('outputList');
+  const outputSheetClose = document.getElementById('outputSheetClose');
+  const queueToast = document.getElementById('queueToast');
+
   // DOM Elements - Views & Navigation
   const nowPlayingView = document.getElementById('nowPlayingView');
   const libraryView = document.getElementById('libraryView');
@@ -1006,7 +1016,7 @@
       currentDx = currentDy = velocityX = velocityY = 0;
 
       // Track skip only allowed on artwork (.hero), track title block (.track-details), or above the title bottom edge
-      const inLowerControls = Boolean(e.target.closest('.scrubber-section, .transport-controls, .volume-section'));
+      const inLowerControls = Boolean(e.target.closest('.scrubber-section, .transport-controls, .volume-section, .np-output-row'));
       const inHeroOrTitle = Boolean(e.target.closest('.hero, .track-details'));
       const titleRect = trackDetailsEl?.getBoundingClientRect();
       const aboveTitleBottom = titleRect ? touch.clientY <= titleRect.bottom + 4 : false;
@@ -1233,6 +1243,206 @@
     librarySearchInput.focus();
   });
 
+  // --- Audio Output & AirPlay Switcher ---
+  let cachedOutputs = null;
+  let outputSwitchInFlight = false;
+  let outputToastTimer = null;
+
+  function showOutputToast(msg) {
+    if (!queueToast) return;
+    queueToast.textContent = msg;
+    queueToast.classList.add('show');
+    clearTimeout(outputToastTimer);
+    outputToastTimer = setTimeout(() => queueToast.classList.remove('show'), 2200);
+  }
+
+  function formatTransportLabel(transport) {
+    switch (transport) {
+      case 'built-in': return 'Mac Built-in';
+      case 'bluetooth': return 'Bluetooth';
+      case 'usb': return 'USB Audio';
+      case 'hdmi': return 'HDMI / Display';
+      case 'airplay': return 'AirPlay';
+      case 'virtual': return 'Virtual Audio';
+      default: return 'Audio Device';
+    }
+  }
+
+  function getDeviceIcon(kindOrTransport) {
+    switch (kindOrTransport) {
+      case 'bluetooth': return '🎧';
+      case 'usb': return '🎛️';
+      case 'hdmi': return '🖥️';
+      case 'TV': return '📺';
+      case 'HomePod': return '🔊';
+      case 'airplay': return '📡';
+      case 'virtual': return '🔀';
+      default: return '💻';
+    }
+  }
+
+  function updateOutputTrigger(data) {
+    if (!data || !activeOutputLabel || !outputPickerBtn) return;
+    const hasAirPlay = Array.isArray(data.airplay) && data.airplay.some(d => d.selected && d.kind !== 'computer');
+    activeOutputLabel.textContent = data.activeOutputName || 'Mac Speakers';
+    outputPickerBtn.classList.toggle('is-airplay', hasAirPlay);
+  }
+
+  function renderOutputList(data) {
+    if (!outputList) return;
+    const sysDevices = Array.isArray(data?.system) ? data.system : [];
+    const airplayDevices = Array.isArray(data?.airplay) ? data.airplay.filter(d => d.kind !== 'computer') : [];
+    const hasExternalAirPlay = airplayDevices.some(d => d.selected);
+
+    outputList.innerHTML = '';
+
+    if (sysDevices.length === 0 && airplayDevices.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'output-empty';
+      empty.textContent = 'No audio output devices found on Mac.';
+      outputList.appendChild(empty);
+      return;
+    }
+
+    if (sysDevices.length > 0) {
+      const label = document.createElement('div');
+      label.className = 'output-group-label';
+      label.textContent = 'Mac Outputs';
+      outputList.appendChild(label);
+
+      sysDevices.forEach((dev) => {
+        const isActive = Boolean(dev.selected && !hasExternalAirPlay);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `output-item${isActive ? ' selected' : ''}`;
+        btn.disabled = outputSwitchInFlight;
+
+        const sub = dev.selected && hasExternalAirPlay
+          ? `${formatTransportLabel(dev.transport)} · AirPlay active`
+          : formatTransportLabel(dev.transport);
+
+        btn.innerHTML = `
+          <div class="output-item-left">
+            <span class="output-item-icon">${getDeviceIcon(dev.transport)}</span>
+            <div class="output-item-text">
+              <span class="output-item-name"></span>
+              <span class="output-item-sub"></span>
+            </div>
+          </div>
+          <span class="output-item-check">${isActive ? '✓' : ''}</span>
+        `;
+        btn.querySelector('.output-item-name').textContent = dev.name;
+        btn.querySelector('.output-item-sub').textContent = sub;
+
+        btn.addEventListener('click', () => handleOutputSelect({ type: 'system', uid: dev.uid, label: dev.name }));
+        outputList.appendChild(btn);
+      });
+    }
+
+    if (airplayDevices.length > 0) {
+      const label = document.createElement('div');
+      label.className = 'output-group-label';
+      label.textContent = 'AirPlay';
+      outputList.appendChild(label);
+
+      airplayDevices.forEach((dev) => {
+        const isSelected = Boolean(dev.selected);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `output-item${isSelected ? ' selected' : ''}`;
+        btn.disabled = outputSwitchInFlight;
+
+        btn.innerHTML = `
+          <div class="output-item-left">
+            <span class="output-item-icon">${getDeviceIcon(dev.kind || 'airplay')}</span>
+            <div class="output-item-text">
+              <span class="output-item-name"></span>
+              <span class="output-item-sub"></span>
+            </div>
+          </div>
+          <span class="output-item-check">${isSelected ? '✓' : ''}</span>
+        `;
+        btn.querySelector('.output-item-name').textContent = dev.name;
+        btn.querySelector('.output-item-sub').textContent = dev.active ? 'AirPlay · Streaming' : (dev.kind || 'AirPlay');
+
+        btn.addEventListener('click', () => handleOutputSelect({
+          type: 'airplay',
+          name: dev.name,
+          selected: !isSelected,
+          label: dev.name
+        }));
+        outputList.appendChild(btn);
+      });
+    }
+  }
+
+  async function fetchOutputs({ render = false } = {}) {
+    if (render && outputRefreshBtn) outputRefreshBtn.classList.add('spinning');
+    try {
+      const res = await fetch('/api/outputs');
+      if (!res.ok) throw new Error('Failed to load outputs');
+      cachedOutputs = await res.json();
+      updateOutputTrigger(cachedOutputs);
+      if (render) renderOutputList(cachedOutputs);
+    } catch {
+      if (render && outputList) {
+        outputList.innerHTML = '<div class="output-empty">Could not load Mac audio outputs.</div>';
+      }
+    } finally {
+      if (render && outputRefreshBtn) outputRefreshBtn.classList.remove('spinning');
+    }
+  }
+
+  async function handleOutputSelect(payload) {
+    if (outputSwitchInFlight) return;
+    outputSwitchInFlight = true;
+    navigator.vibrate?.(10);
+    if (cachedOutputs) renderOutputList(cachedOutputs);
+
+    try {
+      const res = await fetch('/api/outputs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Switch failed');
+      }
+      cachedOutputs = json.outputs;
+      updateOutputTrigger(cachedOutputs);
+      const verb = payload.type === 'airplay' && payload.selected === false ? 'Disconnected' : 'Output:';
+      showOutputToast(`${verb} ${payload.label}`);
+    } catch (err) {
+      showOutputToast(err.message || 'Output switch failed');
+    } finally {
+      outputSwitchInFlight = false;
+      if (cachedOutputs) renderOutputList(cachedOutputs);
+    }
+  }
+
+  function openOutputSheet() {
+    outputSheetBackdrop?.classList.add('open');
+    outputSheet?.classList.add('open');
+    outputSheet?.setAttribute('aria-hidden', 'false');
+    if (cachedOutputs) renderOutputList(cachedOutputs);
+    fetchOutputs({ render: true });
+  }
+
+  function closeOutputSheet() {
+    outputSheetBackdrop?.classList.remove('open');
+    outputSheet?.classList.remove('open');
+    outputSheet?.setAttribute('aria-hidden', 'true');
+  }
+
+  outputPickerBtn?.addEventListener('click', openOutputSheet);
+  outputRefreshBtn?.addEventListener('click', () => fetchOutputs({ render: true }));
+  outputSheetBackdrop?.addEventListener('click', closeOutputSheet);
+  outputSheetClose?.addEventListener('click', closeOutputSheet);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && outputSheet?.classList.contains('open')) closeOutputSheet();
+  });
+
   // Initialize
   Hero.register('np', nowPlayingView);
   Hero.register('detail', playlistDetailView);
@@ -1243,6 +1453,7 @@
   setSliderFill(progressBar);
   setSliderFill(volumeSlider);
   connectWebSocket();
+  fetchOutputs();
   setTimeout(() => {
     if (cachedPlaylists.length === 0) loadLibraryData();
   }, 450);

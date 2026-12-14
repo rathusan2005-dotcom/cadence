@@ -1657,6 +1657,203 @@ html, body {
 }
 .queue-toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+.np-output-row {
+  display: flex;
+  justify-content: center;
+  margin-top: -2px;
+}
+
+.np-output-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--hero-fg) 18%, transparent);
+  background: color-mix(in srgb, var(--hero-fg) 9%, transparent);
+  color: var(--hero-fg);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.25s var(--spring-soft), background 0.2s ease, border-color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.np-output-btn:active {
+  transform: scale(0.94);
+  background: color-mix(in srgb, var(--hero-fg) 16%, transparent);
+}
+
+.np-output-btn.is-airplay {
+  border-color: color-mix(in srgb, var(--accent-apple-red) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-apple-red) 16%, transparent);
+}
+
+.icon-airplay {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.np-output-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Output Device Picker Sheet */
+.output-sheet {
+  max-height: 74dvh;
+  padding: 12px 10px 8px;
+  gap: 6px;
+  background: rgba(24, 24, 30, 0.94);
+}
+
+.output-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 6px;
+}
+
+.output-sheet-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.output-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.25s var(--spring-soft), background 0.2s ease;
+}
+
+.output-refresh-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.output-refresh-btn:active {
+  transform: scale(0.9);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.output-refresh-btn.spinning svg {
+  animation: spinOnce 0.6s linear infinite;
+}
+
+@keyframes spinOnce {
+  to { transform: rotate(360deg); }
+}
+
+.output-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: 48dvh;
+  padding: 2px 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.output-group-label {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.output-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.22s var(--spring-soft), background 0.18s ease, border-color 0.18s ease;
+}
+
+.output-item:active {
+  transform: scale(0.98);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.output-item.selected {
+  background: rgba(250, 45, 72, 0.18);
+  border-color: rgba(250, 45, 72, 0.45);
+}
+
+.output-item:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.output-item-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.output-item-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.output-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.output-item-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.output-item-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.output-item-check {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent-apple-red);
+  flex-shrink: 0;
+}
+
+.output-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
 .hidden {
   display: none !important;
 }
@@ -1962,6 +2159,15 @@ html, body {
   .volume-section {
     padding: 0;
   }
+
+  .np-output-row {
+    margin-top: -4px;
+  }
+
+  .np-output-btn {
+    min-height: 40px;
+    padding: 4px 14px;
+  }
 }
 
 @media (orientation: landscape) and (max-height: 380px) {
@@ -1972,6 +2178,10 @@ html, body {
   }
 
   .track-album {
+    display: none;
+  }
+
+  .np-output-row {
     display: none;
   }
 }

@@ -6,6 +6,16 @@ All notable changes to Cadence are documented here following the Macha 2-Zone St
 
 ## 🏆 Official Stable Releases
 
+### 📱 Cadence v1.1.0 — AirPlay & Mac Audio Output Switcher — *2026-12-14*
+
+Controlling playback from the couch only solves half the friction if you still have to walk over to your Mac to switch between MacBook speakers, AirPods, a USB DAC, or your living room AirPlay TV. Cadence **v1.1.0** brings full output routing right into the mobile Now Playing sheet—requiring zero iOS permissions and zero extra macOS accessibility prompts.
+
+By pairing `CoreAudio` device switching directly inside the persistent Swift helper with `Music.app`'s native AirPlay device controls, the iPhone remote acts as a unified hardware-feel audio router over your local Wi-Fi.
+
+- ✨ **Unified Output Picker (`src/client/index.html`, `app.js`)**: Added an AirPlay/output pill directly beneath the Now Playing volume slider that opens a Liquid Glass picker listing both **Mac Outputs** (Built-in, Bluetooth, USB, HDMI, Virtual) and **AirPlay** targets (HomePods, TVs) with instant active checkmarks and toast feedback.
+- 🎨 **Adaptive Liquid Glass Sheet (`src/client/style.css`)**: Styled the trigger pill to follow the artwork hero's WCAG foreground color, highlights red when routing via external AirPlay, and opens a 48pt touch-target frosted sheet above Now Playing with live refresh spin feedback.
+- ⚙️ **Native CoreAudio + AirPlay Bridge (`music-bridge.swift`, `bridge.js`, `server.js`)**: Linked `CoreAudio` into `music-bridge.swift` (`getAudioOutputs` / `setAudioOutput`), added `Music.app` AirPlay enumeration & safe `computer`-target fallback in `bridge.js`, and exposed `GET`/`POST /api/outputs`.
+
 ### 📱 Cadence v1.0.1 — Artwork Fallbacks & Zero-Wait Cold Start — *2026-12-14*
 - 🖼️ **Non-Library & Streaming Artwork Fix (`src/engine/bridge.js`, `server.js`)**: `getArtwork()` now checks `Music.app`'s active `current track` before scanning library tracks, fixing missing artwork on Apple Music Autoplay, Radio, and non-library songs.
 - 🔎 **iTunes Search API Fallback (`600×600`)**: When `Music.app` has no locally cached artwork (`NO_ART`), Cadence resolves track/album metadata and fetches high-resolution `600×600` cover art from `itunes.apple.com` (never caching `null`), while `/api/artwork` drops `max-age=3600` on SVG fallbacks to `no-cache`.

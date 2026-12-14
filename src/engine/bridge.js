@@ -11,7 +11,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-export const APP_VERSION = 'v1.0.1';
+export const APP_VERSION = 'v1.1.0';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1131,4 +1131,132 @@ export async function getUpcoming(limit = 10) {
     console.error('Failed to get upcoming tracks:', err.message);
     return [];
   }
+}
+
+/**
+ * Enumerate Mac CoreAudio output devices and Music.app AirPlay devices.
+ * @returns {Promise<{ activeOutputName: string, system: Array, airplay: Array }>}
+ */
+export async function getOutputs() {
+  let system = [];
+  try {
+    const res = await callHelper('getAudioOutputs');
+    if (Array.isArray(res)) system = res;
+  } catch (err) {
+    console.error('Failed to get CoreAudio outputs:', err.message);
+  }
+
+  let airplay = [];
+  if (await isMusicRunning()) {
+    const script = `
+(() => {
+  const music = Application("Music");
+  const devs = music.airplayDevices();
+  const out = [];
+  for (let i = 0; i < devs.length; i++) {
+    const d = devs[i];
+    let net = null;
+    try { net = d.networkAddress() || null; } catch(e) {}
+    let available = true;
+    try { available = Boolean(d.available()); } catch(e) {}
+    out.push({
+      name: d.name(),
+      kind: String(d.kind()),
+      selected: Boolean(d.selected()),
+      active: Boolean(d.active()),
+      available,
+      networkAddress: net
+    });
+  }
+  return JSON.stringify(out);
+})()
+`;
+    try {
+      const parsed = JSON.parse(await runJXA(script));
+      if (Array.isArray(parsed)) {
+        airplay = parsed.filter(d => d.available !== false);
+      }
+    } catch (err) {
+      console.error('Failed to get AirPlay devices:', err.message);
+    }
+  }
+
+  const selectedExternalAirPlay = airplay.filter(d => d.selected && d.kind !== 'computer');
+  const selectedSystem = system.find(d => d.selected);
+  const activeOutputName = selectedExternalAirPlay.length > 0
+    ? selectedExternalAirPlay.map(d => d.name).join(' + ')
+    : (selectedSystem?.name || 'Mac Speakers');
+
+  return { activeOutputName, system, airplay };
+}
+
+/**
+ * Select or deselect an AirPlay target inside Music.app.
+ * Ensures the local "computer" target stays selected if turning off the last external device.
+ * @param {string} name
+ * @param {boolean} [selected=true]
+ */
+export async function setAirPlayDevice(name, selected = true) {
+  if (!name || typeof name !== 'string') {
+    throw new Error('Missing AirPlay device name');
+  }
+  const running = await isMusicRunning();
+  if (!running) {
+    throw new Error('Music.app is not running');
+  }
+
+  const escaped = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const targetFlag = selected ? 'true' : 'false';
+  const appleScript = `
+tell application "Music"
+  set matchedDevs to (every AirPlay device whose name is "${escaped}")
+  if (count of matchedDevs) is 0 then error "AirPlay device not found: ${escaped}"
+  set targetDev to item 1 of matchedDevs
+  if ${targetFlag} is false then
+    set selectedCount to count of (every AirPlay device whose selected is true)
+    if selectedCount <= 1 then
+      set compDevs to (every AirPlay device whose kind is computer)
+      if (count of compDevs) > 0 then
+        set selected of item 1 of compDevs to true
+      end if
+    end if
+  end if
+  set selected of targetDev to ${targetFlag}
+  return "OK"
+end tell
+`;
+  await runAppleScript(appleScript);
+  return getOutputs();
+}
+
+/**
+ * Switch the Mac's default CoreAudio output device by UID and ensure Music.app
+ * routes to "computer" if no local playback target was selected.
+ * @param {string} uid
+ */
+export async function setSystemOutput(uid) {
+  if (!uid || typeof uid !== 'string') {
+    throw new Error('Missing system audio device uid');
+  }
+  const result = await callHelper('setAudioOutput', { uid });
+  if (!result) {
+    throw new Error('Native Swift audio bridge is unavailable');
+  }
+
+  if (await isMusicRunning()) {
+    const ensureComputerScript = `
+tell application "Music"
+  set compDevs to (every AirPlay device whose kind is computer)
+  if (count of compDevs) > 0 then
+    set compDev to item 1 of compDevs
+    if selected of compDev is false then
+      set selected of compDev to true
+    end if
+  end if
+end tell
+`;
+    await runAppleScript(ensureComputerScript).catch(() => {});
+  }
+
+  return getOutputs();
 }

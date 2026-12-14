@@ -1,11 +1,11 @@
 {
   "name": "cadence",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Modern, low-latency Apple Music Connect companion for macOS & iOS",
   "type": "module",
   "main": "src/engine/bridge.js",
   "scripts": {
-    "build:bridge": "swiftc -O -o src/engine/music-bridge src/engine/music-bridge.swift -framework Foundation -framework OSAKit",
+    "build:bridge": "swiftc -O -o src/engine/music-bridge src/engine/music-bridge.swift -framework Foundation -framework OSAKit -framework CoreAudio",
     "postinstall": "test \"$(uname)\" = Darwin && npm run build:bridge || true",
     "start": "node src/server/server.js",
     "test:bridge": "node test-bridge.js",

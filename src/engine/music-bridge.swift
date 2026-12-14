@@ -1,6 +1,7 @@
 import Foundation
 import OSAKit
 import Darwin
+import CoreAudio
 
 // MARK: - Process Check (Pure Kernel Syscall, Zero LaunchServices IPC)
 
@@ -209,6 +210,146 @@ func executeGetState() -> [String: Any] {
     }
 }
 
+// MARK: - CoreAudio Output Device Enumeration & Switching
+
+func getCoreAudioStringProperty(deviceID: AudioDeviceID, selector: AudioObjectPropertySelector) -> String? {
+    var addr = AudioObjectPropertyAddress(
+        mSelector: selector,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var cfStr: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    let status = withUnsafeMutablePointer(to: &cfStr) { ptr in
+        AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, ptr)
+    }
+    guard status == noErr, let retained = cfStr else { return nil }
+    return retained.takeRetainedValue() as String
+}
+
+func deviceHasOutputChannels(_ deviceID: AudioDeviceID) -> Bool {
+    var addr = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyStreamConfiguration,
+        mScope: kAudioDevicePropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(deviceID, &addr, 0, nil, &size) == noErr, size > 0 else {
+        return false
+    }
+    let rawPtr = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+    defer { rawPtr.deallocate() }
+    guard AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, rawPtr) == noErr else {
+        return false
+    }
+    let bufList = rawPtr.assumingMemoryBound(to: AudioBufferList.self)
+    let buffers = UnsafeMutableAudioBufferListPointer(bufList)
+    return buffers.contains { $0.mNumberChannels > 0 }
+}
+
+func getDeviceTransportName(_ deviceID: AudioDeviceID) -> String {
+    var addr = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyTransportType,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var transport: UInt32 = 0
+    var size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(deviceID, &addr, 0, nil, &size, &transport) == noErr else {
+        return "other"
+    }
+    switch transport {
+    case kAudioDeviceTransportTypeBuiltIn:
+        return "built-in"
+    case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
+        return "bluetooth"
+    case kAudioDeviceTransportTypeUSB:
+        return "usb"
+    case kAudioDeviceTransportTypeAirPlay:
+        return "airplay"
+    case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort:
+        return "hdmi"
+    case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate:
+        return "virtual"
+    default:
+        return "other"
+    }
+}
+
+func getDefaultOutputDeviceID() -> AudioDeviceID {
+    var addr = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var deviceID = AudioDeviceID(kAudioObjectUnknown)
+    var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &deviceID)
+    return deviceID
+}
+
+func getAllAudioDeviceIDs() -> [AudioDeviceID] {
+    var addr = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDevices,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr, size > 0 else {
+        return []
+    }
+    let count = Int(size) / MemoryLayout<AudioDeviceID>.size
+    var devices = [AudioDeviceID](repeating: 0, count: count)
+    let status = devices.withUnsafeMutableBufferPointer { buf in
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, buf.baseAddress!)
+    }
+    return status == noErr ? devices : []
+}
+
+func getAudioOutputs() -> [[String: Any]] {
+    let defaultID = getDefaultOutputDeviceID()
+    let devices = getAllAudioDeviceIDs()
+    var results: [[String: Any]] = []
+
+    for deviceID in devices {
+        guard deviceHasOutputChannels(deviceID),
+              let uid = getCoreAudioStringProperty(deviceID: deviceID, selector: kAudioDevicePropertyDeviceUID),
+              let name = getCoreAudioStringProperty(deviceID: deviceID, selector: kAudioDevicePropertyDeviceNameCFString) else {
+            continue
+        }
+        results.append([
+            "uid": uid,
+            "name": name,
+            "transport": getDeviceTransportName(deviceID),
+            "selected": deviceID == defaultID
+        ])
+    }
+    return results
+}
+
+func setAudioOutput(uid: String) -> Result<[[String: Any]], Error> {
+    let devices = getAllAudioDeviceIDs()
+    guard let matchID = devices.first(where: {
+        deviceHasOutputChannels($0) &&
+        getCoreAudioStringProperty(deviceID: $0, selector: kAudioDevicePropertyDeviceUID) == uid
+    }) else {
+        return .failure(NSError(domain: "CadenceBridge", code: 404, userInfo: [NSLocalizedDescriptionKey: "Audio device not found: \(uid)"]))
+    }
+
+    var addr = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var targetID = matchID
+    let size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    let status = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, size, &targetID)
+    if status != noErr {
+        return .failure(NSError(domain: "CadenceBridge", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "Failed to set default output (OSStatus \(status))"]))
+    }
+    return .success(getAudioOutputs())
+}
+
 // MARK: - Request Dispatcher (Runs on Main RunLoop for OSAKit / AppleEvent Safety)
 
 func handleRequest(_ line: String) {
@@ -252,6 +393,21 @@ func handleRequest(_ line: String) {
             switch executeOSAScript(source, language: appleScriptLanguage) {
             case .success(let out):
                 emitResponse(id: id, ok: true, data: out)
+            case .failure(let err):
+                emitResponse(id: id, ok: false, error: err.localizedDescription)
+            }
+
+        case "getAudioOutputs":
+            emitResponse(id: id, ok: true, data: getAudioOutputs())
+
+        case "setAudioOutput":
+            guard let uid = req["uid"] as? String, !uid.isEmpty else {
+                emitResponse(id: id, ok: false, error: "Missing uid")
+                return
+            }
+            switch setAudioOutput(uid: uid) {
+            case .success(let outputs):
+                emitResponse(id: id, ok: true, data: outputs)
             case .failure(let err):
                 emitResponse(id: id, ok: false, error: err.localizedDescription)
             }

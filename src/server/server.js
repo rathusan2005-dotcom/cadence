@@ -20,6 +20,9 @@ import {
   getRecentTracks,
   getAlbumTracks,
   getUpcoming,
+  getOutputs,
+  setAirPlayDevice,
+  setSystemOutput,
   onPlayerInfo,
   shutdownBridge,
   getBridgeDiagnostics
@@ -511,6 +514,30 @@ export async function startServer(port = DEFAULT_PORT) {
     if (pathname === '/api/upcoming' && req.method === 'GET') {
       const limit = parseInt(parsedUrl.searchParams.get('limit') || '10', 10);
       sendJson(res, 200, await getUpcoming(limit));
+      return;
+    }
+
+    // 5.3. Audio Output & AirPlay Device Switcher
+    if (pathname === '/api/outputs' && req.method === 'GET') {
+      sendJson(res, 200, await getOutputs());
+      return;
+    }
+    if (pathname === '/api/outputs' && req.method === 'POST') {
+      try {
+        const body = await parseJsonBody(req);
+        let outputs;
+        if (body?.type === 'system') {
+          outputs = await setSystemOutput(body.uid);
+        } else if (body?.type === 'airplay') {
+          outputs = await setAirPlayDevice(body.name, body.selected !== false);
+        } else {
+          sendJson(res, 400, { success: false, error: 'Invalid output type; expected "system" or "airplay"' });
+          return;
+        }
+        sendJson(res, 200, { success: true, outputs });
+      } catch (err) {
+        sendJson(res, 400, { success: false, error: err.message });
+      }
       return;
     }
     if (pathname === '/api/queue/next' || pathname === '/api/queue/later') {

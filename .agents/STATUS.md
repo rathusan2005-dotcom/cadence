@@ -5,17 +5,17 @@
 ---
 
 ## 📍 Current Position
-- **Current Version**: `v1.0.1`
-- **Active Stage**: Stable v1.0.1 Released — Next: v1.1.0
-- **Active Milestone**: **v1.0.1 Patched** (Artwork fallbacks + boot-time playlist pre-warm; next up: Milestone 8 — AirPlay / Output Device Switcher)
+- **Current Version**: `v1.1.0`
+- **Active Stage**: Stable v1.1.0 Released — Feature Complete
+- **Active Milestone**: **Milestone 8: AirPlay & CoreAudio Output Device Switcher** (Completed)
 - **Recommended Model**: **Gemini 3.8 Flash** (for routine maintenance & verification)
-- **Status**: Stable v1.0.1 live on port `4000` with `current track` + iTunes API artwork fallbacks, stale-while-revalidate playlist caching, and persistent Swift `OSAKit` bridge.
+- **Status**: Stable v1.1.0 live on port `4000` with AirPlay & CoreAudio output device switching from Now Playing, iTunes/current-track artwork fallbacks, stale-while-revalidate playlists, and persistent Swift `OSAKit` + `CoreAudio` bridge.
 
 ---
 
 ## 🎯 Immediate Next Task for Incoming Agent
-1. End-to-end iPhone smoke test via `http://192.168.1.111:4000` (or `http://cadence.local:4000`).
-2. Kick off **Milestone 8 (v1.1.0)**: AirPlay / Output Device Switcher right in the mobile remote.
+1. User testing on iPhone via `http://192.168.1.111:4000` (test the new output picker pill below volume!).
+2. Monitor stability and address any user-requested polish.
 
 ---
 
