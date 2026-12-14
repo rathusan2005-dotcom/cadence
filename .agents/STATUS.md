@@ -5,16 +5,16 @@
 ---
 
 ## 📍 Current Position
-- **Current Version**: `v1.1.0`
-- **Active Stage**: Stable v1.1.0 Released — Feature Complete
-- **Active Milestone**: **Milestone 8: AirPlay & CoreAudio Output Device Switcher** (Completed)
+- **Current Version**: `v1.2.0`
+- **Active Stage**: Stable v1.2.0 Released — Visual Polish Complete
+- **Active Milestone**: **Milestone 9: Obsidian Liquid Glass Visual Upgrade** (Completed)
 - **Recommended Model**: **Gemini 3.8 Flash** (for routine maintenance & verification)
-- **Status**: Stable v1.1.0 live on port `4000` with AirPlay & CoreAudio output device switching from Now Playing, iTunes/current-track artwork fallbacks, stale-while-revalidate playlists, and persistent Swift `OSAKit` + `CoreAudio` bridge.
+- **Status**: Stable v1.2.0 live on port `4000` with Obsidian Liquid Glass UI across Library, Playlist/Album Detail, Queue, and Action/Output sheets, preserving Now Playing's full-bleed artwork hero, Apple Red accents, and auto-hiding `Connected` pill.
 
 ---
 
 ## 🎯 Immediate Next Task for Incoming Agent
-1. User testing on iPhone via `http://192.168.1.111:4000` (test the new output picker pill below volume!).
+1. User visual review on iPhone via `http://192.168.1.111:4000`.
 2. Monitor stability and address any user-requested polish.
 
 ---

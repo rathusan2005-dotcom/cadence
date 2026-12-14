@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          "src/client/index.html"
+        ],
+        "createdAt": "2026-12-14T22:50:25.650Z",
+        "reason": "Intentional compact .version-tag badge in header"
+      }
+    ]
+  }
+}

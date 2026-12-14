@@ -24,9 +24,13 @@
     <!-- Header (shared top bar) -->
     <header class="app-header" id="appHeader">
       <div class="brand">
-        <span class="brand-logo">🎵</span>
+        <svg class="brand-logo" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 17.5V6.6a1.4 1.4 0 0 1 1.07-1.36l7.5-1.85A1.2 1.2 0 0 1 19 4.55V15.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="6.8" cy="17.8" r="2.6" fill="currentColor"/>
+          <circle cx="16.4" cy="15.8" r="2.6" fill="currentColor"/>
+        </svg>
         <span class="brand-name">CADENCE</span>
-        <span class="version-tag">v1.1.0</span>
+        <span class="version-tag">v1.2.0</span>
       </div>
       <div id="connectionBadge" class="connection-pill disconnected">
         <span class="status-dot"></span>
@@ -62,7 +66,7 @@
           <!-- Pinned Playlists Shelf -->
           <div id="pinnedSection" class="shelf-section hidden">
             <div class="shelf-header">
-              <h2 class="shelf-title">📌 Pinned Playlists</h2>
+              <h2 class="shelf-title">Pinned Playlists</h2>
             </div>
             <div id="pinnedList" class="shelf-scroll"></div>
           </div>
@@ -70,7 +74,7 @@
           <!-- Recently Added Shelf -->
           <div id="recentSection" class="shelf-section">
             <div class="shelf-header">
-              <h2 class="shelf-title">✨ Recently Added</h2>
+              <h2 class="shelf-title">Recently Added</h2>
               <span class="shelf-subtitle">Latest additions to your Mac library</span>
             </div>
             <div id="recentList" class="recent-grid-scroll">
@@ -104,9 +108,11 @@
           </button>
         </div>
 
-        <!-- Full-bleed hero: Music.app cover, or 2×2 mosaic fallback -->
+        <!-- Centered rounded-square artwork floating over atmospheric wash -->
         <div class="hero detail-hero" id="detailHero">
-          <img id="detailCoverImage" class="hero-art" src="" alt="">
+          <div class="detail-art-card">
+            <img id="detailCoverImage" class="hero-art" src="" alt="">
+          </div>
           <div class="hero-scrim"></div>
         </div>
 
@@ -147,6 +153,11 @@
 
       <!-- QUEUE VIEW -->
       <section id="queueView" class="view-panel hidden">
+        <div class="queue-header">
+          <h1 class="queue-page-title">Queue</h1>
+          <button id="queueClearBtn" class="queue-clear hidden">Clear</button>
+        </div>
+
         <div class="queue-hero">
           <div class="queue-hero-label">Now Playing</div>
           <div class="queue-hero-card">
@@ -154,6 +165,9 @@
             <div class="track-info">
               <div id="queueHeroTitle" class="track-name">Not Playing</div>
               <div id="queueHeroArtist" class="track-by"></div>
+              <div class="queue-hero-progress">
+                <div id="queueHeroProgressFill" class="queue-hero-progress-fill"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -161,7 +175,6 @@
         <div class="queue-section">
           <div class="queue-section-head">
             <h2 class="queue-section-title">Up Next <span id="queueCount" class="shelf-count"></span></h2>
-            <button id="queueClearBtn" class="queue-clear hidden">Clear</button>
           </div>
           <div id="queueList" class="queue-list"></div>
         </div>
@@ -302,10 +315,24 @@
 
     <!-- TRACK ACTION SHEET -->
     <div id="trackSheetBackdrop" class="sheet-backdrop"></div>
-    <div id="trackSheet" class="action-sheet" role="dialog" aria-hidden="true" aria-label="Track actions">
-      <div id="trackSheetTitle" class="action-sheet-title"></div>
-      <button id="sheetPlayNext" class="action-sheet-btn">Play Next</button>
-      <button id="sheetPlayLater" class="action-sheet-btn">Play Later</button>
+    <div id="trackSheet" class="action-sheet track-sheet" role="dialog" aria-hidden="true" aria-label="Track actions">
+      <div class="track-sheet-head">
+        <img id="trackSheetArt" class="track-sheet-art" src="/api/artwork" alt="">
+        <div class="track-sheet-meta">
+          <div class="track-sheet-kicker">Track Actions</div>
+          <div id="trackSheetTitle" class="action-sheet-title"></div>
+        </div>
+      </div>
+      <div class="track-sheet-actions">
+        <button id="sheetPlayNext" class="action-sheet-btn sheet-row-btn">
+          <svg class="sheet-btn-icon icon-stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h7M4 18h7M17 10l4 4-4 4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Play Next</span>
+        </button>
+        <button id="sheetPlayLater" class="action-sheet-btn sheet-row-btn">
+          <svg class="sheet-btn-icon icon-stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8M17 15v6M14 18h6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Play Later</span>
+        </button>
+      </div>
       <button id="sheetCancel" class="action-sheet-btn cancel">Cancel</button>
     </div>
 

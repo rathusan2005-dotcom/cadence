@@ -510,19 +510,36 @@
 
     pinned.forEach(p => {
       const card = document.createElement('div');
-      card.className = 'music-card';
+      card.className = 'music-card pinned-card';
       const gradient = getPlaylistGradient(p.name);
       const thumbHtml = p.firstTrackId
         ? `<img class="music-card-img" src="/api/artwork?id=${p.firstTrackId}" alt="${escapeHtml(p.name)}" loading="lazy">`
-        : `<span style="font-size: 26px;">🎵</span>`;
+        : `<span class="pinned-fallback-icon">🎵</span>`;
 
       card.innerHTML = `
         <div class="music-card-thumb-frame" style="background: ${gradient}; display: flex; align-items: center; justify-content: center;">
           ${thumbHtml}
+          <button type="button" class="pinned-overlay-btn pinned-play-btn" aria-label="Play ${escapeHtml(p.name)}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.6 5.6L18.8 12L7.6 18.4Z" fill="currentColor"/></svg>
+          </button>
+          <button type="button" class="pinned-overlay-btn pinned-star-btn" aria-label="Unpin ${escapeHtml(p.name)}">★</button>
         </div>
         <div class="music-card-title">${escapeHtml(p.name)}</div>
         <div class="music-card-subtitle">${p.tracksCount ? p.tracksCount + ' songs' : 'Playlist'}</div>
       `;
+
+      card.querySelector('.pinned-play-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        navigator.vibrate?.(12);
+        sendCommand('playPlaylist', { playlistId: p.id });
+      });
+
+      card.querySelector('.pinned-star-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        navigator.vibrate?.(10);
+        pinnedPlaylistIds.delete(p.id);
+        savePinnedPlaylists();
+      });
 
       card.addEventListener('click', () => openPlaylistDetail(p));
       pinnedList.appendChild(card);
@@ -677,8 +694,8 @@
     row.innerHTML = `
       <div class="playlist-row-thumb" style="background: ${gradient}">${thumbHtml}</div>
       <div class="playlist-row-info">
-        <div class="playlist-row-name">${escapeHtml(p.name)}</div>
-        <div class="playlist-row-tracks">${p.tracksCount ? p.tracksCount + ' songs' : 'Playlist'}</div>
+        <div class="playlist-row-name">${escapeHtml(p.name)}${p.tracksCount ? ` <span class="playlist-row-count">(${p.tracksCount})</span>` : ''}</div>
+        <div class="playlist-row-tracks"></div>
       </div>
       <div class="playlist-row-actions">
         <button class="btn-pin ${isPinned ? 'pinned' : ''}" aria-label="Pin Playlist">
@@ -1331,7 +1348,7 @@
           </div>
           <span class="output-item-check">${isActive ? '✓' : ''}</span>
         `;
-        btn.querySelector('.output-item-name').textContent = dev.name;
+        btn.querySelector('.output-item-name').textContent = isActive ? `${dev.name} (Active)` : dev.name;
         btn.querySelector('.output-item-sub').textContent = sub;
 
         btn.addEventListener('click', () => handleOutputSelect({ type: 'system', uid: dev.uid, label: dev.name }));
@@ -1362,7 +1379,7 @@
           </div>
           <span class="output-item-check">${isSelected ? '✓' : ''}</span>
         `;
-        btn.querySelector('.output-item-name').textContent = dev.name;
+        btn.querySelector('.output-item-name').textContent = isSelected ? `${dev.name} (Active)` : dev.name;
         btn.querySelector('.output-item-sub').textContent = dev.active ? 'AirPlay · Streaming' : (dev.kind || 'AirPlay');
 
         btn.addEventListener('click', () => handleOutputSelect({

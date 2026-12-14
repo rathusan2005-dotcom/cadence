@@ -6,6 +6,16 @@ All notable changes to Cadence are documented here following the Macha 2-Zone St
 
 ## 🏆 Official Stable Releases
 
+### 📱 Cadence v1.2.0 — Obsidian Liquid Glass Visual Upgrade — *2026-12-14*
+
+Cadence **v1.2.0** unifies the entire mobile remote around a crisp, dark obsidian (`#0b0c10`) Liquid Glass design language—eliminating visual clutter across Library, Playlist/Album Detail, Queue, and the interactive sheets while keeping Apple Red (`#fa2d48`) as the signature active accent and leaving Now Playing's full-bleed top-half artwork hero + adaptive accent fade completely intact.
+
+Every workspace surface was tightened for iPhone ergonomics and scannability: Pinned Playlists now carry direct floating Play/Unpin controls, Recently Added switches to a clean single-row rounded-square album carousel, Playlist Detail showcases a floating `210px` rounded-square cover over an atmospheric top wash, and Queue gains a dedicated header with live Now Playing progress.
+
+- ✨ **Library & Detail Refresh (`src/client/index.html`, `app.js`, `style.css`)**: Minimal SVG brand mark, emoji-free editorial shelf headings, Pinned bento cards with floating Play/Star buttons, horizontal square-tile Recently Added row, inline playlist track counts (`Name (count)`), and centered `210px` rounded-square Detail covers over an atmospheric radial glow.
+- 🎨 **Now Playing, Queue & Sheet Polish (`queue.js`, `style.css`)**: Left-aligned Now Playing track metadata, Apple Red frosted active Shuffle/Repeat states, dark frosted output trigger pill, bold Queue header with frosted `Clear` pill and live mini progress bar, and artwork-headed Track Actions (`Play Next` / `Play Later`) + tight `(Active)` Audio Output rows.
+- ⚙️ **Preserved Behavioral Invariants**: Retained full-bleed top-half Now Playing hero fade, auto-hiding `Connected` pill (reappearing on disconnect), and zero `<audio>` phone isolation.
+
 ### 📱 Cadence v1.1.0 — AirPlay & Mac Audio Output Switcher — *2026-12-14*
 
 Controlling playback from the couch only solves half the friction if you still have to walk over to your Mac to switch between MacBook speakers, AirPods, a USB DAC, or your living room AirPlay TV. Cadence **v1.1.0** brings full output routing right into the mobile Now Playing sheet—requiring zero iOS permissions and zero extra macOS accessibility prompts.

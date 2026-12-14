@@ -11,9 +11,11 @@
   const heroArt = document.getElementById('queueHeroArt');
   const heroTitle = document.getElementById('queueHeroTitle');
   const heroArtist = document.getElementById('queueHeroArtist');
+  const heroProgressFill = document.getElementById('queueHeroProgressFill');
   const tabBadge = document.getElementById('queueTabBadge');
   const sheet = document.getElementById('trackSheet');
   const sheetBackdrop = document.getElementById('trackSheetBackdrop');
+  const sheetArt = document.getElementById('trackSheetArt');
   const sheetTitle = document.getElementById('trackSheetTitle');
   const toast = document.getElementById('queueToast');
 
@@ -54,6 +56,9 @@
   function openTrackMenu(track) {
     sheetTrack = toTrackPayload(track);
     sheetTitle.textContent = `${track.name}${track.artist ? ' — ' + track.artist : ''}`;
+    if (sheetArt) {
+      sheetArt.src = track.id ? `/api/artwork?id=${encodeURIComponent(track.id)}` : '/api/artwork';
+    }
     sheet.classList.add('open');
     sheetBackdrop.classList.add('open');
     sheet.setAttribute('aria-hidden', 'false');
@@ -260,6 +265,12 @@
       heroTitle.textContent = track ? track.name : 'Not Playing';
       heroArtist.textContent = track ? track.artist : '';
       heroArt.src = id ? `/api/artwork?id=${encodeURIComponent(id)}` : '/api/artwork';
+    }
+    if (heroProgressFill) {
+      const dur = Number(track?.duration) || 0;
+      const pos = Number(data?.position) || 0;
+      const pct = dur > 0 ? Math.max(0, Math.min(100, (pos / dur) * 100)) : 0;
+      heroProgressFill.style.width = `${pct.toFixed(1)}%`;
     }
     // Upcoming depends on current track; refresh when it changes
     if (id !== lastUpcomingTrackId) {
