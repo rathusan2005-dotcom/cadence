@@ -118,7 +118,7 @@
           <div class="track-by">${esc(item.artist || 'Unknown')}</div>
         </div>
         <div class="track-duration">${fmt(item.duration)}</div>
-        <button class="queue-handle" aria-label="Reorder ${esc(item.name)}"><svg viewBox="0 0 24 24"><path d="M3 15h18v-2H3v2zm0 4h18v-2H3v2zm0-8h18V9H3v2zm0-6v2h18V5H3z"/></svg></button>
+        <button class="queue-handle" aria-label="Reorder ${esc(item.name)}"><svg class="icon-stroke" viewBox="0 0 24 24"><path d="M4.5 7.5h15M4.5 12h15M4.5 16.5h15" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>`;
     attachSwipe(row);
     attachDrag(row);

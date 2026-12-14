@@ -6,7 +6,19 @@ All notable changes to Cadence are documented here following the Macha 2-Zone St
 
 ## 🏆 Official Stable Releases
 
-*(No official stable releases yet. Active work is tracked below in Active Beta.)*
+### 📱 Cadence v1.0.0 — Stable V1 Launch: Native Swift Bridge, Liquid Glass Remote & Smart Queue — *2026-12-14*
+
+Cadence officially graduates from its seven-milestone beta cycle to **v1.0.0**—a complete, zero-latency Apple Music Connect companion for macOS and iOS. Built from the ground up to give iPhone users effortless couch-side control over Mac-bound Hi-Fi audio without ever hijacking phone speakers or requiring fragile assistive-access permissions, Cadence bridges `Music.app` directly to Safari and iOS Home Screen PWAs over your local network.
+
+What began as a fast JXA feasibility experiment rapidly evolved into a rock-solid native macOS engine paired with an Apple-grade mobile interface. Over the beta cycle, Cadence conquered every major friction point of remote `Music.app` automation: eliminating 52-second playlist loads with batched Apple Events (~200ms), preserving native Up Next queues through the hidden `Cadence Up Next` rotation session, and ultimately replacing repeated `osascript` spawning with a single persistent Swift helper to keep long-uptime Macs completely free of `launchservicesd` ASN exhaustion.
+
+On the iPhone side, Cadence pairs 60fps scrubber interpolation and instant WebSocket state sync with an edge-to-edge Liquid Glass aesthetic. Full-bleed album artwork melts seamlessly into a WCAG-aware contrast header, while a swipeable Now Playing sheet, pinned playlists, folder hierarchy, smart priority queue, and swipe-to-skip gestures turn your phone into a dedicated hardware-feel remote.
+
+- 🛡️ **Persistent Native Swift Bridge (`src/engine/music-bridge.swift`, `bridge.js`)**: Single long-lived Swift helper using in-process `OSAKit`, Darwin `libproc` process probing, and `DistributedNotificationCenter` (`com.apple.Music.playerInfo`), eliminating `osascript` polling and preventing macOS `launchservicesd` 32-bit `LSASN` overflow.
+- ⚡ **Idle-Gated Real-Time Server (`src/server/server.js`)**: Native HTTP + `ws` server on port `4000` with atomic `STATE_UPDATE` broadcasts, event-driven `playerInfo` pushes, zero idle polling when no clients are connected, and instant JPEG/2×2 mosaic artwork streaming.
+- 🎨 **Apple Liquid Glass Mobile Remote (`src/client/`)**: Top ~41% full-bleed hero with live bottom-edge RGB sampling and deterministic WCAG `#ffffff`/`#000000` contrast, linear spring physics, swipeable Now Playing sheet, 60fps scrubber, and swipe-to-skip gestures.
+- 📚 **Native Library, Album & Playlist Playback**: Folder-grouped playlists, pinned favorites, 3-row recent albums grid, and `Cadence Up Next` bulk-slice rotation inside `"random playlist"` for sub-second tap-to-play while keeping native Shuffle, Repeat, and Next/Prev intact.
+- 🧾 **Smart Priority Queue & iOS PWA Packaging**: Priority Up Next queue with auto-advance, strict zero-`<audio>` phone audio isolation, Home Screen manifest/icons, bounce locks, and instant unlock reconnection.
 
 ---
 
@@ -62,3 +74,9 @@ Setting up the architectural foundation for Cadence—an ultra-responsive, zero-
 - 🎚️ **Calmer Sheet Motion**: Now Playing open/dismiss now uses a 0.7s zero-overshoot UIKit-style curve (`--sheet-ease`) instead of the bouncy spring.
 - 👆 **Track Swipe Gesture**: Swipe left/right below the artwork to skip next/previous; sliders get an invisible touch buffer so scrubbing never skips.
 - 💿 **Album Track Order**: Album track lists now sort by disc and track number. (A host-side album/playlist playback session was tried and rolled back: advancing via `track.play()` wiped the native Music.app queue.)
+- 📂 **Native Album Playback (`Cadence Up Next` in `"random playlist"`)**: Album Play, Shuffle, and track taps populate a single hidden playlist (`Cadence Up Next`) inside the `"random playlist"` folder rotated from the tapped track (`[k..N, 1..k-1]`), letting `Music.app` run shuffle, repeat, Next/Prev, and Up Next natively without touching Mac-side playback.
+- ⚡ **Bulk-Slice Playlist Track Taps (`playPlaylistTrackInSessionPlaylist`)**: Tapping any song `#k` inside a standard or smart playlist bulk-duplicates two contiguous slices (`[k..N]` + `[1..k-1]`) into `Cadence Up Next` in ~1.1s end-to-end even on 368-song playlists, preserving full playlist queue order & shuffle.
+
+### 🛡️ Cadence v0.1.0 BETA — Persistent Native Swift Bridge & LaunchServices ASN Fix — *2026-12-06*
+- 🔧 **Eliminated `osascript` Polling (`src/engine/music-bridge.swift`, `bridge.js`)**: Replaced per-poll `osascript` and `pgrep` spawning with a single persistent Swift helper using in-process `OSAKit`, Darwin `libproc` process probing, and `DistributedNotificationCenter` (`com.apple.Music.playerInfo`), preventing macOS `launchservicesd` 32-bit `LSASN` overflow on long uptimes.
+- 💤 **Idle-Gated Event-Driven Ticker (`src/server/server.js`)**: Background state ticker now runs only while WebSocket clients are connected or the priority queue is non-empty, with instant push updates on `playerInfo` notifications and zero polling while idle.

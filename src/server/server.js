@@ -19,12 +19,15 @@ import {
   getPlaylistTracks,
   getRecentTracks,
   getAlbumTracks,
-  getUpcoming
+  getUpcoming,
+  onPlayerInfo,
+  shutdownBridge,
+  getBridgeDiagnostics
 } from '../engine/bridge.js';
 import * as queue from '../engine/queue.js';
 
 export const DEFAULT_PORT = 4000;
-const TICK_INTERVAL_MS = 250;
+const TICK_INTERVAL_MS = 500;
 const FORCE_SYNC_INTERVAL_MS = 5000;
 
 // Dark vinyl SVG fallback when track has no album art
@@ -58,9 +61,11 @@ const VINYL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"
 let serverInstance = null;
 let wssInstance = null;
 let tickerTimer = null;
+let unsubscribePlayerInfo = null;
 let lastKnownState = null;
 let lastBroadcastTimestamp = 0;
 let tickBusy = false;
+let tickPending = false;
 let advancing = false;
 const END_WINDOW_SECONDS = 4;
 
@@ -153,43 +158,83 @@ export function broadcast(payload) {
 }
 
 /**
- * Start the high-efficiency background state ticker.
+ * True when at least one WebSocket client is open.
+ */
+function hasOpenClients() {
+  if (!wssInstance) return false;
+  for (const client of wssInstance.clients) {
+    if (client.readyState === WebSocket.OPEN) return true;
+  }
+  return false;
+}
+
+/**
+ * Background ticker is only needed when either a phone client is connected
+ * or the priority queue has items waiting for track-end auto-advance.
+ */
+function hasActiveConsumers() {
+  return hasOpenClients() || Boolean(queue.peek());
+}
+
+/**
+ * Single state refresh + broadcast + priority-queue auto-advance pass.
+ * @param {boolean} forceBroadcast
+ */
+async function runTick(forceBroadcast = false) {
+  if (tickBusy) {
+    if (forceBroadcast) tickPending = true;
+    return;
+  }
+  tickBusy = true;
+  try {
+    let currentState = await getState();
+    const prev = lastKnownState;
+
+    // Auto-advance: a track finished on its own and the priority queue has items
+    if (queue.peek() && trackEndedNaturally(prev, currentState)) {
+      if (await playQueueHead()) {
+        currentState = await getState();
+      }
+    }
+
+    const now = Date.now();
+    const changed = forceBroadcast || hasStateChanged(prev, currentState);
+    const forceSync = (now - lastBroadcastTimestamp) > FORCE_SYNC_INTERVAL_MS;
+
+    if (changed || forceSync) {
+      lastKnownState = currentState;
+      lastBroadcastTimestamp = now;
+      broadcast({
+        type: 'STATE_UPDATE',
+        data: currentState
+      });
+    } else {
+      lastKnownState = currentState;
+    }
+  } catch (err) {
+    console.error('Ticker error:', err);
+  } finally {
+    tickBusy = false;
+    if (tickPending) {
+      tickPending = false;
+      if (hasActiveConsumers()) {
+        void runTick(true);
+      }
+    }
+  }
+}
+
+/**
+ * Start the background state ticker (only called when active consumers exist).
  */
 function startTicker() {
-  stopTicker();
-  tickerTimer = setInterval(async () => {
-    if (tickBusy) return;
-    tickBusy = true;
-    try {
-      let currentState = await getState();
-      const prev = lastKnownState;
-
-      // Auto-advance: a track finished on its own and the priority queue has items
-      if (queue.peek() && trackEndedNaturally(prev, currentState)) {
-        if (await playQueueHead()) {
-          currentState = await getState();
-        }
-      }
-
-      const now = Date.now();
-      const changed = hasStateChanged(prev, currentState);
-      const forceSync = (now - lastBroadcastTimestamp) > FORCE_SYNC_INTERVAL_MS;
-
-      if (changed || forceSync) {
-        lastKnownState = currentState;
-        lastBroadcastTimestamp = now;
-        broadcast({
-          type: 'STATE_UPDATE',
-          data: currentState
-        });
-      } else {
-        lastKnownState = currentState;
-      }
-    } catch (err) {
-      console.error('Ticker error:', err);
-    } finally {
-      tickBusy = false;
+  if (tickerTimer) return;
+  tickerTimer = setInterval(() => {
+    if (!hasActiveConsumers()) {
+      stopTicker();
+      return;
     }
+    void runTick(false);
   }, TICK_INTERVAL_MS);
 }
 
@@ -200,6 +245,18 @@ function stopTicker() {
   if (tickerTimer) {
     clearInterval(tickerTimer);
     tickerTimer = null;
+  }
+}
+
+/**
+ * Reconcile ticker state with active WS clients and priority queue presence.
+ * Ensures zero background polling when idle.
+ */
+function syncTickerState() {
+  if (hasActiveConsumers()) {
+    startTicker();
+  } else {
+    stopTicker();
   }
 }
 
@@ -302,9 +359,23 @@ export async function startServer(port = DEFAULT_PORT) {
   }
 
   queue.loadQueue();
-  queue.onQueueChange(q => broadcast({ type: 'QUEUE_UPDATE', data: q }));
+  queue.onQueueChange(q => {
+    broadcast({ type: 'QUEUE_UPDATE', data: q });
+    syncTickerState();
+  });
 
-  // Pre-fetch initial state
+  // Subscribe to instant macOS com.apple.Music.playerInfo notifications
+  if (unsubscribePlayerInfo) unsubscribePlayerInfo();
+  unsubscribePlayerInfo = onPlayerInfo(() => {
+    if (hasActiveConsumers()) {
+      void runTick(true);
+    } else {
+      // Idle: avoid polling Music.app; next client/HTTP read will fetch fresh state
+      lastKnownState = null;
+    }
+  });
+
+  // Pre-fetch initial state (single in-process check via native helper)
   lastKnownState = await getState();
   lastBroadcastTimestamp = Date.now();
 
@@ -330,7 +401,9 @@ export async function startServer(port = DEFAULT_PORT) {
         status: 'ok',
         version: APP_VERSION,
         name: 'Cadence Engine',
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        tickerActive: Boolean(tickerTimer),
+        bridge: getBridgeDiagnostics()
       });
       return;
     }
@@ -515,9 +588,12 @@ export async function startServer(port = DEFAULT_PORT) {
     const clientIp = req.socket.remoteAddress;
     console.log(`[Cadence WS] Client connected from ${clientIp}`);
 
-    // Immediately push current state upon handshake
+    // Immediately push fresh state upon handshake and activate ticker while connected
     try {
-      const current = lastKnownState || await getState();
+      const stale = !lastKnownState || !tickerTimer || (Date.now() - (lastKnownState.timestamp || 0)) > 1000;
+      const current = stale ? await getState() : lastKnownState;
+      lastKnownState = current;
+      lastBroadcastTimestamp = Date.now();
       ws.send(JSON.stringify({
         type: 'STATE_UPDATE',
         data: current
@@ -527,6 +603,7 @@ export async function startServer(port = DEFAULT_PORT) {
     }
 
     ws.send(JSON.stringify({ type: 'QUEUE_UPDATE', data: queue.getQueue() }));
+    syncTickerState();
 
     ws.on('message', async (raw) => {
       try {
@@ -562,10 +639,12 @@ export async function startServer(port = DEFAULT_PORT) {
 
     ws.on('close', () => {
       console.log(`[Cadence WS] Client disconnected (${clientIp})`);
+      syncTickerState();
     });
 
     ws.on('error', (err) => {
       console.error(`[Cadence WS] Client error (${clientIp}):`, err);
+      syncTickerState();
     });
   });
 
@@ -573,7 +652,7 @@ export async function startServer(port = DEFAULT_PORT) {
     server.listen(port, '0.0.0.0', () => {
       serverInstance = server;
       wssInstance = wss;
-      startTicker();
+      syncTickerState();
       console.log(`🎵 Cadence Server running on http://0.0.0.0:${port}`);
       resolve({ server, wss, port });
     });
@@ -589,6 +668,10 @@ export async function startServer(port = DEFAULT_PORT) {
  */
 export async function stopServer() {
   stopTicker();
+  if (unsubscribePlayerInfo) {
+    unsubscribePlayerInfo();
+    unsubscribePlayerInfo = null;
+  }
   if (wssInstance) {
     for (const client of wssInstance.clients) {
       client.terminate();
@@ -600,6 +683,7 @@ export async function stopServer() {
     await new Promise(r => serverInstance.close(r));
     serverInstance = null;
   }
+  shutdownBridge();
   console.log('🛑 Cadence Server stopped');
 }
 

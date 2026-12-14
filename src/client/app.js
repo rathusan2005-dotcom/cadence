@@ -9,8 +9,6 @@
   const Hero = window.CadenceHero;
   const connectionBadge = document.getElementById('connectionBadge');
   const connectionText = document.getElementById('connectionText');
-  const npConnectionBadge = document.getElementById('npConnectionBadge');
-  const npConnectionText = document.getElementById('npConnectionText');
   const npSheetBackdrop = document.getElementById('npSheetBackdrop');
   const npGrabberBtn = document.getElementById('npGrabberBtn');
   const inactiveBanner = document.getElementById('inactiveBanner');
@@ -364,12 +362,17 @@
     });
   }
 
+  let connectionHideTimer = null;
+
   function setConnectionUI(connected, label) {
-    const cls = connected ? 'connection-pill connected' : 'connection-pill disconnected';
-    connectionBadge.className = cls;
+    clearTimeout(connectionHideTimer);
+    connectionBadge.className = connected ? 'connection-pill connected' : 'connection-pill disconnected';
     connectionText.textContent = label;
-    if (npConnectionBadge) npConnectionBadge.className = cls;
-    if (npConnectionText) npConnectionText.textContent = label;
+    if (connected) {
+      connectionHideTimer = setTimeout(() => {
+        connectionBadge.classList.add('pill-hidden');
+      }, 1400);
+    }
   }
 
   // WebSocket Connection Management
@@ -672,7 +675,7 @@
           ${isPinned ? '★' : '☆'}
         </button>
         <button class="btn-quick-play" aria-label="Play Playlist">
-          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M7.6 5.6L18.8 12L7.6 18.4Z" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>
         </button>
       </div>
     `;
@@ -901,7 +904,11 @@
 
       row.addEventListener('click', () => {
         navigator.vibrate?.(10);
-        sendCommand('playTrack', { trackId: t.id });
+        if (activePlaylist?.isAlbum) {
+          sendCommand('playAlbum', { album: activePlaylist.name, trackId: t.id });
+        } else {
+          sendCommand('playTrack', { trackId: t.id, playlistId: activePlaylist?.id });
+        }
       });
 
       playlistTracksList.appendChild(row);
@@ -958,21 +965,28 @@
   document.querySelector('.queue-hero-card')?.addEventListener('click', openNowPlaying);
   npGrabberBtn.addEventListener('click', closeNowPlaying);
 
-  // Now Playing gestures: swipe down = dismiss sheet; swipe left/right below the artwork = next/previous track
+  // Now Playing gestures: swipe down = dismiss sheet; swipe left/right on artwork or title (and above) = next/previous track
   (() => {
-    const swipeTargets = [nowPlayingView.querySelector('.track-details')].filter(Boolean);
+    const trackDetailsEl = nowPlayingView.querySelector('.track-details');
+    const heroArtEl = nowPlayingView.querySelector('.hero-art');
     let startX = 0, startY = 0, lastX = 0, lastY = 0, lastTime = 0;
     let currentDx = 0, currentDy = 0, velocityX = 0, velocityY = 0;
-    let startedInBody = false;
+    let canTrackSwipe = false;
     let gesture = 'ignored'; // 'pending' | 'sheet' | 'track' | 'ignored'
 
     const setTrackShift = (dx, animate) => {
       const fade = Math.max(0.45, 1 - Math.abs(dx) / 260);
-      swipeTargets.forEach(el => {
-        el.style.transition = animate ? 'transform 0.45s var(--sheet-ease), opacity 0.45s ease' : 'none';
-        el.style.transform = dx ? `translate3d(${dx * 0.4}px, 0, 0)` : '';
-        el.style.opacity = dx ? String(fade) : '';
-      });
+      const artFade = Math.max(0.72, 1 - Math.abs(dx) / 420);
+      if (trackDetailsEl) {
+        trackDetailsEl.style.transition = animate ? 'transform 0.45s var(--sheet-ease), opacity 0.45s ease' : 'none';
+        trackDetailsEl.style.transform = dx ? `translate3d(${dx * 0.4}px, 0, 0)` : '';
+        trackDetailsEl.style.opacity = dx ? String(fade) : '';
+      }
+      if (heroArtEl) {
+        heroArtEl.style.transition = animate ? 'transform 0.45s var(--sheet-ease), opacity 0.45s ease' : 'none';
+        heroArtEl.style.transform = dx ? `translate3d(${dx * 0.16}px, 0, 0)` : '';
+        heroArtEl.style.opacity = dx ? String(artFade) : '';
+      }
     };
 
     nowPlayingView.addEventListener('touchstart', (e) => {
@@ -990,7 +1004,14 @@
       startY = lastY = touch.clientY;
       lastTime = performance.now();
       currentDx = currentDy = velocityX = velocityY = 0;
-      startedInBody = Boolean(e.target.closest('.np-body'));
+
+      // Track skip only allowed on artwork (.hero), track title block (.track-details), or above the title bottom edge
+      const inLowerControls = Boolean(e.target.closest('.scrubber-section, .transport-controls, .volume-section'));
+      const inHeroOrTitle = Boolean(e.target.closest('.hero, .track-details'));
+      const titleRect = trackDetailsEl?.getBoundingClientRect();
+      const aboveTitleBottom = titleRect ? touch.clientY <= titleRect.bottom + 4 : false;
+      canTrackSwipe = !inLowerControls && (inHeroOrTitle || aboveTitleBottom);
+
       gesture = 'pending';
     }, { passive: true });
 
@@ -1006,7 +1027,7 @@
           gesture = 'sheet';
           nowPlayingView.classList.add('dragging');
           npSheetBackdrop.style.transition = 'none';
-        } else if (startedInBody && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        } else if (canTrackSwipe && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
           gesture = 'track';
         } else {
           gesture = 'ignored';
@@ -1177,7 +1198,7 @@
     if (!activePlaylist) return;
     navigator.vibrate?.(12);
     if (activePlaylist.isAlbum) {
-      sendCommand('playAlbum', { album: activePlaylist.name });
+      sendCommand('playAlbum', { album: activePlaylist.name, shuffle: false });
     } else {
       sendCommand('playPlaylist', { playlistId: activePlaylist.id });
     }
@@ -1186,10 +1207,10 @@
   playlistShuffleBtn.addEventListener('click', () => {
     if (!activePlaylist) return;
     navigator.vibrate?.(12);
-    sendCommand('setShuffle', { shuffle: true });
     if (activePlaylist.isAlbum) {
-      sendCommand('playAlbum', { album: activePlaylist.name });
+      sendCommand('playAlbum', { album: activePlaylist.name, shuffle: true });
     } else {
+      sendCommand('setShuffle', { shuffle: true });
       sendCommand('playPlaylist', { playlistId: activePlaylist.id });
     }
   });

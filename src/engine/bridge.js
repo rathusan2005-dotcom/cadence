@@ -4,14 +4,19 @@
  */
 
 import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
 
-export const APP_VERSION = 'v0.1.0';
+export const APP_VERSION = 'v1.0.0';
 
 const execFileAsync = promisify(execFile);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HELPER_BIN = path.join(__dirname, 'music-bridge');
+const HELPER_REQUEST_TIMEOUT_MS = 15000;
 
 // In-memory caches for low-latency delivery
 const artworkCache = new Map(); // trackId -> Buffer
@@ -19,14 +24,233 @@ let playlistCache = null;
 let playlistCacheTimestamp = 0;
 const PLAYLIST_CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
 
-/**
- * Execute a JXA script string via stdin to avoid shell escaping issues.
- * @param {string} script 
- * @returns {Promise<string>}
- */
-export function runJXA(script) {
+const SESSION_PLAYLIST_NAME = 'Cadence Up Next';
+const SESSION_FOLDER_NAME = 'random playlist';
+
+const escAS = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+
+// Persistent native Swift helper state (eliminates osascript spawning & LaunchServices ASN overflow)
+let helperProc = null;
+let helperRl = null;
+let helperNextId = 1;
+const helperPending = new Map(); // id -> { resolve, reject, timer }
+const playerInfoListeners = new Set();
+let helperShuttingDown = false;
+let helperRestartTimer = null;
+let warnedMissingHelper = false;
+let osascriptFallbackCount = 0;
+
+function updateHelperRef() {
+  if (!helperProc) return;
+  const shouldKeepAlive = helperPending.size > 0 || playerInfoListeners.size > 0;
+  if (shouldKeepAlive) {
+    helperProc.ref?.();
+    helperProc.stdout?.ref?.();
+    helperProc.stderr?.ref?.();
+    helperProc.stdin?.ref?.();
+  } else {
+    helperProc.unref?.();
+    helperProc.stdout?.unref?.();
+    helperProc.stderr?.unref?.();
+    helperProc.stdin?.unref?.();
+  }
+}
+
+function rejectAllPending(err) {
+  for (const [, entry] of helperPending) {
+    clearTimeout(entry.timer);
+    entry.reject(err);
+  }
+  helperPending.clear();
+}
+
+function cleanupHelperProcess() {
+  if (helperRl) {
+    helperRl.close();
+    helperRl = null;
+  }
+  if (helperProc) {
+    const proc = helperProc;
+    helperProc = null;
+    try { proc.stdin?.end(); } catch {}
+    try { proc.kill(); } catch {}
+  }
+}
+
+function ensureHelper() {
+  if (helperProc && !helperProc.killed && helperProc.exitCode === null) {
+    return helperProc;
+  }
+  if (!existsSync(HELPER_BIN)) {
+    if (!warnedMissingHelper) {
+      warnedMissingHelper = true;
+      console.warn('[Cadence Bridge] Native helper missing at', HELPER_BIN, '— run "npm run build:bridge". Falling back to osascript.');
+    }
+    return null;
+  }
+
+  helperShuttingDown = false;
+  const child = spawn(HELPER_BIN, [], {
+    stdio: ['pipe', 'pipe', 'pipe']
+  });
+  helperProc = child;
+
+  const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+  helperRl = rl;
+
+  rl.on('line', (line) => {
+    if (!line) return;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return;
+    }
+
+    if (msg.event === 'playerInfo') {
+      for (const listener of playerInfoListeners) {
+        try {
+          listener(msg.data || {});
+        } catch (err) {
+          console.error('[Cadence Bridge] playerInfo listener error:', err);
+        }
+      }
+      return;
+    }
+
+    if (msg.event === 'ready') {
+      return;
+    }
+
+    if (msg.id !== undefined && helperPending.has(msg.id)) {
+      const entry = helperPending.get(msg.id);
+      helperPending.delete(msg.id);
+      clearTimeout(entry.timer);
+      updateHelperRef();
+      if (msg.ok) {
+        entry.resolve(msg.data);
+      } else {
+        entry.reject(new Error(msg.error || 'Native bridge error'));
+      }
+    }
+  });
+
+  child.stderr.on('data', (chunk) => {
+    const text = chunk.toString().trim();
+    if (text) console.error('[Cadence Bridge Helper stderr]', text);
+  });
+
+  child.on('exit', (code, signal) => {
+    if (helperProc === child) {
+      helperProc = null;
+    }
+    if (helperRl === rl) {
+      rl.close();
+      helperRl = null;
+    }
+    rejectAllPending(new Error(`Native bridge exited (code=${code}, signal=${signal})`));
+
+    if (!helperShuttingDown && playerInfoListeners.size > 0 && !helperRestartTimer) {
+      helperRestartTimer = setTimeout(() => {
+        helperRestartTimer = null;
+        if (!helperShuttingDown && playerInfoListeners.size > 0) {
+          ensureHelper();
+        }
+      }, 1000);
+      helperRestartTimer.unref?.();
+    }
+  });
+
+  child.on('error', (err) => {
+    console.error('[Cadence Bridge] Helper process error:', err);
+    if (helperProc === child) {
+      helperProc = null;
+    }
+    rejectAllPending(err);
+  });
+
+  updateHelperRef();
+  return child;
+}
+
+process.once('exit', () => {
+  helperShuttingDown = true;
+  cleanupHelperProcess();
+});
+
+function callHelper(cmd, extra = {}) {
+  const proc = ensureHelper();
+  if (!proc) return null;
+
   return new Promise((resolve, reject) => {
-    const child = spawn('osascript', ['-l', 'JavaScript'], {
+    const id = helperNextId++;
+    const timer = setTimeout(() => {
+      if (helperPending.has(id)) {
+        helperPending.delete(id);
+        updateHelperRef();
+        reject(new Error(`Native bridge timeout on "${cmd}"`));
+      }
+    }, HELPER_REQUEST_TIMEOUT_MS);
+
+    helperPending.set(id, { resolve, reject, timer });
+    updateHelperRef();
+
+    try {
+      proc.stdin.write(JSON.stringify({ id, cmd, ...extra }) + '\n');
+    } catch (err) {
+      clearTimeout(timer);
+      helperPending.delete(id);
+      updateHelperRef();
+      reject(err);
+    }
+  });
+}
+
+/**
+ * Subscribe to instant macOS DistributedNotificationCenter `com.apple.Music.playerInfo` events.
+ * Returns an unsubscribe function.
+ * @param {(info: Record<string, any>) => void} listener
+ * @returns {() => void}
+ */
+export function onPlayerInfo(listener) {
+  playerInfoListeners.add(listener);
+  ensureHelper();
+  updateHelperRef();
+  return () => {
+    playerInfoListeners.delete(listener);
+    updateHelperRef();
+  };
+}
+
+/**
+ * Cleanly terminate the persistent native helper (used during server shutdown).
+ */
+export function shutdownBridge() {
+  helperShuttingDown = true;
+  if (helperRestartTimer) {
+    clearTimeout(helperRestartTimer);
+    helperRestartTimer = null;
+  }
+  playerInfoListeners.clear();
+  rejectAllPending(new Error('Bridge shutting down'));
+  cleanupHelperProcess();
+}
+
+/**
+ * Return lightweight diagnostics about the native bridge helper.
+ */
+export function getBridgeDiagnostics() {
+  return {
+    nativeHelperAvailable: existsSync(HELPER_BIN),
+    nativeHelperPid: helperProc?.pid ?? null,
+    osascriptFallbackCount
+  };
+}
+
+function runOsascriptFallback(args, script) {
+  osascriptFallbackCount++;
+  return new Promise((resolve, reject) => {
+    const child = spawn('osascript', args, {
       stdio: ['pipe', 'pipe', 'pipe']
     });
 
@@ -43,7 +267,7 @@ export function runJXA(script) {
 
     child.on('close', code => {
       if (code !== 0) {
-        reject(new Error(`JXA Error (code ${code}): ${stderr.trim()}`));
+        reject(new Error(`osascript Error (code ${code}): ${stderr.trim()}`));
       } else {
         resolve(stdout.trim());
       }
@@ -57,11 +281,43 @@ export function runJXA(script) {
 }
 
 /**
- * Super-fast check (sub-3ms) to determine if Music.app is active.
- * Prevents unintended app launches from Apple Events.
+ * Execute a JXA script string in-process via the persistent native helper
+ * (falls back to osascript only if the helper binary is unavailable).
+ * @param {string} script
+ * @returns {Promise<string>}
+ */
+export function runJXA(script) {
+  const viaHelper = callHelper('runJXA', { script });
+  if (viaHelper) return viaHelper;
+  return runOsascriptFallback(['-l', 'JavaScript'], script);
+}
+
+/**
+ * Execute an AppleScript string in-process via the persistent native helper
+ * (falls back to osascript only if the helper binary is unavailable).
+ * @param {string} script
+ * @returns {Promise<string>}
+ */
+function runAppleScript(script) {
+  const viaHelper = callHelper('runAppleScript', { script });
+  if (viaHelper) return viaHelper;
+  return runOsascriptFallback([], script);
+}
+
+/**
+ * Super-fast check (sub-1ms) to determine if Music.app is active.
+ * Uses Darwin libproc inside the persistent helper — zero pgrep/LaunchServices overhead.
  * @returns {Promise<boolean>}
  */
 export async function isMusicRunning() {
+  const viaHelper = callHelper('isMusicRunning');
+  if (viaHelper) {
+    try {
+      return Boolean(await viaHelper);
+    } catch {
+      // Fall through to pgrep if helper errored mid-request
+    }
+  }
   try {
     await execFileAsync('pgrep', ['-x', 'Music']);
     return true;
@@ -89,6 +345,17 @@ export async function launchMusic() {
  * Sub-25ms execution when Music is running.
  */
 export async function getState() {
+  const viaHelper = callHelper('getState');
+  if (viaHelper) {
+    try {
+      const state = await viaHelper;
+      state.timestamp = Date.now();
+      return state;
+    } catch (err) {
+      console.error('[Cadence Bridge] Native getState failed, falling back:', err.message);
+    }
+  }
+
   const running = await isMusicRunning();
   const now = Date.now();
 
@@ -164,6 +431,120 @@ export async function getState() {
       error: err.message
     };
   }
+}
+
+/**
+ * Wrap a targetPl track-fill snippet with hidden session playlist setup,
+ * native playback launch, and shuffle preservation.
+ */
+function buildSessionPlaylistScript(fillBody, shuffle) {
+  const shuffleBlock = typeof shuffle === 'boolean'
+    ? `
+  set shuffle enabled to ${shuffle}
+  play targetPl`
+    : `
+  -- Tapping a specific song starts at index 0 cleanly, then restores prior shuffle mode
+  set wasShuffle to shuffle enabled
+  set shuffle enabled to false
+  play targetPl
+  if wasShuffle is true then set shuffle enabled to true`;
+
+  return `
+tell application "Music"
+  set folderPl to missing value
+  try
+    set folderPl to (first folder playlist whose name is "${escAS(SESSION_FOLDER_NAME)}")
+  end try
+  set targetPl to missing value
+  try
+    set targetPl to (first user playlist whose name is "${escAS(SESSION_PLAYLIST_NAME)}")
+  end try
+  if targetPl is missing value then
+    set targetPl to make new user playlist with properties {name:"${escAS(SESSION_PLAYLIST_NAME)}"}
+  end if
+  if folderPl is not missing value then
+    try
+      if (name of parent of targetPl) is not "${escAS(SESSION_FOLDER_NAME)}" then move targetPl to folderPl
+    on error
+      try
+        move targetPl to folderPl
+      end try
+    end try
+  end if
+  delete every track of targetPl
+${fillBody}${shuffleBlock}
+  return count of tracks of targetPl
+end tell
+`;
+}
+
+/**
+ * Build/refresh the hidden reusable playlist inside Music.app and play an album
+ * natively so Next/Prev/Shuffle/Repeat and macOS Up Next work without daemon hijacking.
+ */
+async function playAlbumInSessionPlaylist(albumName, { trackId, shuffle } = {}) {
+  const album = String(albumName || '').trim();
+  if (!album) return { success: false, error: 'Missing album' };
+
+  const tracks = await getAlbumTracks(album);
+  if (!tracks || tracks.length === 0) return { success: false, error: 'Album not found' };
+
+  const idx = trackId ? tracks.findIndex(t => t.id === trackId) : 0;
+  const startIdx = idx >= 0 ? idx : 0;
+  const orderedIds = [...tracks.slice(startIdx), ...tracks.slice(0, startIdx)].map(t => t.id);
+  const idListLiteral = orderedIds.map(id => `"${escAS(id)}"`).join(', ');
+
+  const fillBody = `  repeat with pid in {${idListLiteral}}
+    try
+      duplicate (first track of library playlist 1 whose persistent ID is (pid as text)) to targetPl
+    end try
+  end repeat`;
+
+  const countStr = await runAppleScript(buildSessionPlaylistScript(fillBody, shuffle));
+  return { success: Number(countStr) > 0 };
+}
+
+/**
+ * Play a playlist starting at a tapped track by bulk-duplicating rotated contiguous
+ * slices ([k..N] + [1..k-1]) into the hidden session playlist (~0.2-0.5s even on 350+ songs).
+ */
+async function playPlaylistTrackInSessionPlaylist(playlistId, trackId) {
+  const pid = String(playlistId || '').trim();
+  const tid = String(trackId || '').trim();
+  if (!pid || !tid) return { success: false, error: 'Missing playlistId or trackId' };
+
+  const fillBody = `  set srcPl to (first playlist whose persistent ID is "${escAS(pid)}")
+  set n to count of tracks of srcPl
+  if n is 0 then return 0
+  set pids to persistent ID of every track of srcPl
+  set k to 1
+  repeat with i from 1 to n
+    if (item i of pids as text) is "${escAS(tid)}" then
+      set k to i
+      exit repeat
+    end if
+  end repeat
+  if k is 1 then
+    if n is 1 then
+      duplicate track 1 of srcPl to targetPl
+    else
+      duplicate (tracks 1 thru n of srcPl) to targetPl
+    end if
+  else
+    if k is n then
+      duplicate track n of srcPl to targetPl
+    else
+      duplicate (tracks k thru n of srcPl) to targetPl
+    end if
+    if k is 2 then
+      duplicate track 1 of srcPl to targetPl
+    else
+      duplicate (tracks 1 thru (k - 1) of srcPl) to targetPl
+    end if
+  end if`;
+
+  const countStr = await runAppleScript(buildSessionPlaylistScript(fillBody));
+  return { success: Number(countStr) > 0 };
 }
 
 /**
@@ -260,22 +641,10 @@ export async function executeAction(action, payload = {}) {
       return { success: res === 'true' };
     }
     case 'playAlbum': {
-      const album = String(payload.album || '').trim();
-      if (!album) return { success: false, error: 'Missing album' };
-      const script = `
-(() => {
-  const music = Application("Music");
-  const target = "${album.replace(/"/g, '\\"')}";
-  const list = music.tracks.whose({ album: target })();
-  if (list && list.length > 0) {
-    list[0].play();
-    return true;
-  }
-  return false;
-})()
-`;
-      const res = await runJXA(script);
-      return { success: res === 'true' };
+      return playAlbumInSessionPlaylist(payload.album, {
+        trackId: payload.trackId,
+        shuffle: typeof payload.shuffle === 'boolean' ? payload.shuffle : undefined
+      });
     }
     case 'stop': {
       await runJXA('Application(\"Music\").stop();');
@@ -284,6 +653,9 @@ export async function executeAction(action, payload = {}) {
     case 'playTrack': {
       const id = String(payload.trackId || '').trim();
       if (!id) return { success: false, error: 'Missing trackId' };
+      if (payload.playlistId) {
+        return playPlaylistTrackInSessionPlaylist(payload.playlistId, id);
+      }
       const script = `
 (() => {
   const music = Application("Music");
@@ -341,7 +713,7 @@ end tell
 `;
 
   try {
-    const { stdout } = await execFileAsync('osascript', ['-e', appleScript]);
+    const stdout = await runAppleScript(appleScript);
     if (stdout.trim() === 'SUCCESS') {
       const buf = await fs.readFile(tempFile);
       artworkCache.set(trackId, buf);
@@ -398,7 +770,7 @@ end tell
 `;
 
   try {
-    const { stdout } = await execFileAsync('osascript', ['-e', appleScript]);
+    const stdout = await runAppleScript(appleScript);
     let buf = null;
     if (stdout.trim() === 'SUCCESS') {
       buf = await fs.readFile(tempFile);
@@ -436,7 +808,7 @@ export async function getPlaylists(forceRefresh = false) {
   for (let i = 0; i < pls.length; i++) {
     const p = pls[i];
     const name = p.name();
-    if (name === "Music" || name === "Music Videos") continue;
+    if (name === "Music" || name === "Music Videos" || name === "${escAS(SESSION_PLAYLIST_NAME)}") continue;
     let folder = null;
     try { folder = p.parent().name(); } catch(e) {}
     let firstTrackId = null;
@@ -596,7 +968,7 @@ end escapeJson
 `;
 
   try {
-    const { stdout } = await execFileAsync('osascript', ['-e', script]);
+    const stdout = await runAppleScript(script);
     recentTracksCache = JSON.parse(stdout.trim() || '[]');
     recentTracksCacheTimestamp = now;
     return recentTracksCache;

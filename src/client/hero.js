@@ -36,19 +36,29 @@
   const toCss = ({ r, g, b }) => `rgb(${r}, ${g}, ${b})`;
 
   /**
-   * Average colour of the lower part of the artwork — the region the hero melts into —
-   * so the page background continues the art seamlessly. No tinting or darkening.
+   * Average colour of the edge the hero melts into (bottom edge in portrait,
+   * right edge in landscape) so the page background continues the art seamlessly.
    */
-  function sampleBottomColor(img) {
+  function sampleEdgeColor(img, edge = 'bottom') {
     try {
       const size = 32;
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = size;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, size, size);
-      const y0 = Math.floor(size * 0.62);
-      const y1 = Math.floor(size * 0.96);
-      const { data } = ctx.getImageData(0, y0, size, y1 - y0);
+
+      let x = 0, y = 0, w = size, h = size;
+      if (edge === 'right') {
+        x = Math.floor(size * 0.68);
+        w = Math.max(1, Math.floor(size * 0.98) - x);
+        y = Math.floor(size * 0.08);
+        h = Math.max(1, Math.floor(size * 0.92) - y);
+      } else {
+        y = Math.floor(size * 0.62);
+        h = Math.max(1, Math.floor(size * 0.96) - y);
+      }
+
+      const { data } = ctx.getImageData(x, y, w, h);
       let r = 0, g = 0, b = 0, n = 0;
       for (let i = 0; i < data.length; i += 4) {
         if (data[i + 3] < 128) continue;
@@ -61,6 +71,12 @@
     }
   }
 
+  function sampleBottomColor(img) {
+    return sampleEdgeColor(img, 'bottom');
+  }
+
+  const landscapeMq = window.matchMedia('(orientation: landscape) and (min-width: 560px)');
+  const watchedImgs = {}; // key -> HTMLImageElement
   const scopedTargets = {}; // key -> HTMLElement (keeps np + detail independently themed mid-swipe)
 
   function applyVars(el, theme) {
@@ -106,10 +122,15 @@
     }
   }
 
+  function edgeForKey(key) {
+    return key === 'np' && landscapeMq.matches ? 'right' : 'bottom';
+  }
+
   /** Re-theme whenever this <img> finishes loading, and replay the art entrance animation. */
   function watch(img, key) {
+    watchedImgs[key] = img;
     const onLoad = () => {
-      setTheme(key, sampleBottomColor(img));
+      setTheme(key, sampleEdgeColor(img, edgeForKey(key)));
       img.classList.remove('art-swap');
       void img.offsetWidth; // restart animation
       img.classList.add('art-swap');
@@ -117,6 +138,15 @@
     img.addEventListener('load', onLoad);
     if (img.complete && img.naturalWidth > 0) onLoad();
   }
+
+  const onOrientationChange = () => {
+    const npImg = watchedImgs.np;
+    if (npImg && npImg.complete && npImg.naturalWidth > 0) {
+      setTheme('np', sampleEdgeColor(npImg, edgeForKey('np')));
+    }
+  };
+  if (landscapeMq.addEventListener) landscapeMq.addEventListener('change', onOrientationChange);
+  else if (landscapeMq.addListener) landscapeMq.addListener(onOrientationChange);
 
   // ── 2×2 mosaic fallback ────────────────────────────────────────────────────
   function loadImage(src) {
@@ -169,10 +199,13 @@
   }
 
   // ── Title marquee ──────────────────────────────────────────────────────────
+  const marqueeEls = new Set();
+
   /** Set text on a single-line element; scrolls seamlessly when it overflows. No-op if unchanged. */
-  function setMarquee(el, text) {
+  function setMarquee(el, text, force = false) {
     const value = text || '';
-    if (el.dataset.text === value) return;
+    if (!force && el.dataset.text === value) return;
+    marqueeEls.add(el);
     el.dataset.text = value;
     el.classList.remove('is-marquee');
     el.textContent = '';
@@ -201,8 +234,22 @@
     });
   }
 
+  let resizeRaf = 0;
+  window.addEventListener('resize', () => {
+    if (resizeRaf) cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
+      marqueeEls.forEach((el) => {
+        if (el.isConnected && el.dataset.text !== undefined) {
+          setMarquee(el, el.dataset.text, true);
+        }
+      });
+    });
+  });
+
   window.CadenceHero = {
     pickTextColor,
+    sampleEdgeColor,
     sampleBottomColor,
     register,
     setTheme,

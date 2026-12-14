@@ -5,23 +5,23 @@
 ---
 
 ## 📍 Current Position
-- **Current Version**: `v0.1.0 BETA`
-- **Active Stage**: Phase 3 — iOS Ergonomics & Polish (All 7 Milestones Completed!)
-- **Active Milestone**: **Milestone 7: Apple Liquid Glass UI, Spring Physics & Final Polish** (Completed)
+- **Current Version**: `v1.0.0`
+- **Active Stage**: Stable v1.0.0 Released — Next: v1.1.0
+- **Active Milestone**: **v1.0.0 Graduated** (All 7 V1 Milestones Completed; next up: Milestone 8 — AirPlay / Output Device Switcher)
 - **Recommended Model**: **Gemini 3.8 Flash** (for routine maintenance & verification)
-- **Status**: Swipeable Now Playing sheet (slow no-bounce transitions), track swipe-to-skip live on port `4000`.
+- **Status**: Stable v1.0.0 live on port `4000` with persistent Swift `OSAKit` bridge, idle-gated WebSocket ticker, swipeable Liquid Glass Now Playing sheet, and native `Cadence Up Next` album/playlist playback.
 
 ---
 
 ## 🎯 Immediate Next Task for Incoming Agent
-1. User testing & feedback on iPhone via `http://<mac-ip>:4000`.
-2. Ready for v1.0 Release candidate packaging.
+1. End-to-end iPhone smoke test via `http://192.168.1.111:4000` (or `http://cadence.local:4000`).
+2. Kick off **Milestone 8 (v1.1.0)**: AirPlay / Output Device Switcher right in the mobile remote.
 
 ---
 
 ## 🔑 Key Architectural Invariants
 - **Port**: `4000` (`http://cadence.local:4000` or local LAN IP)
-- **Bridge Technology**: JXA (`osascript -l JavaScript`) — zero assistive access permissions needed.
+- **Bridge Technology**: Persistent native Swift `OSAKit` + `libproc` + `DistributedNotificationCenter` helper (`src/engine/music-bridge.swift`, zero `osascript` polling, zero assistive access permissions).
 - **Phone Audio Isolation**: STRICTLY ZERO `<audio>` tags on phone; all audio locked to Mac hardware.
 - **Hero Engine**: Top ~41% full-bleed hero, raw bottom-edge RGB sampling, adaptive WCAG B/W text contrast.
 

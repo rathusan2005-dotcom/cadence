@@ -7,3 +7,4 @@
 - [x] Milestone 5: Queue Management (Cadence smart queue & play next support)
 - [x] Milestone 6: PWA packaging & mobile ergonomics (Home screen icon, zero-bounce touch, offline reconnection)
 - [x] Milestone 7: Visual polish & Apple-inspired Liquid Glass theme (post-functional verification)
+- [ ] Milestone 8 (v1.1.0): AirPlay / Output Device Switcher — List available macOS AirPlay & audio output devices and switch playback targets directly from the mobile remote.
