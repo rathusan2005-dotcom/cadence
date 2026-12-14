@@ -6,6 +6,11 @@ All notable changes to Cadence are documented here following the Macha 2-Zone St
 
 ## 🏆 Official Stable Releases
 
+### 📱 Cadence v1.0.1 — Artwork Fallbacks & Zero-Wait Cold Start — *2026-12-14*
+- 🖼️ **Non-Library & Streaming Artwork Fix (`src/engine/bridge.js`, `server.js`)**: `getArtwork()` now checks `Music.app`'s active `current track` before scanning library tracks, fixing missing artwork on Apple Music Autoplay, Radio, and non-library songs.
+- 🔎 **iTunes Search API Fallback (`600×600`)**: When `Music.app` has no locally cached artwork (`NO_ART`), Cadence resolves track/album metadata and fetches high-resolution `600×600` cover art from `itunes.apple.com` (never caching `null`), while `/api/artwork` drops `max-age=3600` on SVG fallbacks to `no-cache`.
+- ⚡ **Zero-Wait Cold Start & Stale-While-Revalidate**: `getPlaylists()` now uses a 5-minute TTL with stale-while-revalidate + in-flight request deduplication, and `server.js` pre-warms `getState()` and `getPlaylists()` on boot.
+
 ### 📱 Cadence v1.0.0 — Stable V1 Launch: Native Swift Bridge, Liquid Glass Remote & Smart Queue — *2026-12-14*
 
 Cadence officially graduates from its seven-milestone beta cycle to **v1.0.0**—a complete, zero-latency Apple Music Connect companion for macOS and iOS. Built from the ground up to give iPhone users effortless couch-side control over Mac-bound Hi-Fi audio without ever hijacking phone speakers or requiring fragile assistive-access permissions, Cadence bridges `Music.app` directly to Safari and iOS Home Screen PWAs over your local network.

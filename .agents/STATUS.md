@@ -5,11 +5,11 @@
 ---
 
 ## 📍 Current Position
-- **Current Version**: `v1.0.0`
-- **Active Stage**: Stable v1.0.0 Released — Next: v1.1.0
-- **Active Milestone**: **v1.0.0 Graduated** (All 7 V1 Milestones Completed; next up: Milestone 8 — AirPlay / Output Device Switcher)
+- **Current Version**: `v1.0.1`
+- **Active Stage**: Stable v1.0.1 Released — Next: v1.1.0
+- **Active Milestone**: **v1.0.1 Patched** (Artwork fallbacks + boot-time playlist pre-warm; next up: Milestone 8 — AirPlay / Output Device Switcher)
 - **Recommended Model**: **Gemini 3.8 Flash** (for routine maintenance & verification)
-- **Status**: Stable v1.0.0 live on port `4000` with persistent Swift `OSAKit` bridge, idle-gated WebSocket ticker, swipeable Liquid Glass Now Playing sheet, and native `Cadence Up Next` album/playlist playback.
+- **Status**: Stable v1.0.1 live on port `4000` with `current track` + iTunes API artwork fallbacks, stale-while-revalidate playlist caching, and persistent Swift `OSAKit` bridge.
 
 ---
 

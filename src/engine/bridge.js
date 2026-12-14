@@ -11,7 +11,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-export const APP_VERSION = 'v1.0.0';
+export const APP_VERSION = 'v1.0.1';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +22,8 @@ const HELPER_REQUEST_TIMEOUT_MS = 15000;
 const artworkCache = new Map(); // trackId -> Buffer
 let playlistCache = null;
 let playlistCacheTimestamp = 0;
-const PLAYLIST_CACHE_TTL_MS = 60 * 1000; // 1 minute TTL
+const PLAYLIST_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minute TTL (stale-while-revalidate)
+let playlistRefreshInFlight = null;
 
 const SESSION_PLAYLIST_NAME = 'Cadence Up Next';
 const SESSION_FOLDER_NAME = 'random playlist';
@@ -677,12 +678,53 @@ export async function executeAction(action, payload = {}) {
 }
 
 /**
- * Retrieve high-resolution artwork buffer for a given track persistent ID.
- * Returns in-memory cached Buffer on hit; extracts raw JPEG via AppleScript on miss.
- * @param {string} trackId 
+ * Fetch 600x600 album artwork from the public iTunes Search API as a fallback
+ * for streamed/uncached Apple Music tracks.
+ * @param {{ name?: string, artist?: string, album?: string }|null} meta
  * @returns {Promise<Buffer|null>}
  */
-export async function getArtwork(trackId) {
+async function fetchItunesArtwork(meta) {
+  if (!meta) return null;
+  const termParts = [meta.artist, meta.name || meta.album].filter(Boolean);
+  if (termParts.length === 0) return null;
+
+  try {
+    const query = termParts.join(' ');
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=5`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const targetAlbum = (meta.album || '').trim().toLowerCase();
+    const targetName = (meta.name || '').trim().toLowerCase();
+
+    const best =
+      results.find(r => r.artworkUrl100 && targetAlbum && (r.collectionName || '').toLowerCase() === targetAlbum) ||
+      results.find(r => r.artworkUrl100 && targetName && (r.trackName || '').toLowerCase() === targetName) ||
+      results.find(r => r.artworkUrl100);
+
+    if (!best?.artworkUrl100) return null;
+    const hiResUrl = best.artworkUrl100.replace(/\/\d+x\d+bb\./, '/600x600bb.');
+    const imgRes = await fetch(hiResUrl, { signal: AbortSignal.timeout(4000) });
+    if (!imgRes.ok) return null;
+
+    const buf = Buffer.from(await imgRes.arrayBuffer());
+    return buf.length > 0 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Retrieve high-resolution artwork buffer for a given track persistent ID.
+ * Checks `current track` first (covering streamed/Autoplay tracks not in Library),
+ * then Library tracks, and falls back to iTunes Search API when Music.app has no cached art.
+ * @param {string} trackId
+ * @param {{ name?: string, artist?: string, album?: string }|null} [trackMeta]
+ * @returns {Promise<Buffer|null>}
+ */
+export async function getArtwork(trackId, trackMeta = null) {
   if (!trackId) return null;
 
   if (artworkCache.has(trackId)) {
@@ -692,40 +734,95 @@ export async function getArtwork(trackId) {
   const running = await isMusicRunning();
   if (!running) return null;
 
+  const escapedId = trackId.replace(/"/g, '\\"');
   const tempFile = path.join('/tmp', `cadence_art_${trackId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`);
 
   const appleScript = `
 tell application "Music"
-  set matchedTracks to (every track whose persistent ID is "${trackId.replace(/"/g, '\\"')}")
-  if (count of matchedTracks) > 0 then
-    set targetTrack to item 1 of matchedTracks
-    if (count of artworks of targetTrack) > 0 then
-      set rawArt to raw data of artwork 1 of targetTrack
-      set targetFile to (open for access (POSIX file "${tempFile}") with write permission)
-      set eof targetFile to 0
-      write rawArt to targetFile
-      close access targetFile
-      return "SUCCESS"
-    end if
+  set targetTrack to missing value
+  if player state is not stopped then
+    try
+      set ct to current track
+      if (persistent ID of ct) is "${escapedId}" then set targetTrack to ct
+    end try
+  end if
+  if targetTrack is missing value then
+    set matchedTracks to (every track whose persistent ID is "${escapedId}")
+    if (count of matchedTracks) > 0 then set targetTrack to item 1 of matchedTracks
+  end if
+  if targetTrack is not missing value then
+    try
+      if (count of artworks of targetTrack) > 0 then
+        set rawArt to raw data of artwork 1 of targetTrack
+        set targetFile to (open for access (POSIX file "${tempFile}") with write permission)
+        try
+          set eof targetFile to 0
+          write rawArt to targetFile
+          close access targetFile
+          return "SUCCESS"
+        on error
+          try
+            close access targetFile
+          end try
+        end try
+      end if
+    end try
+    set tName to ""
+    set tArtist to ""
+    set tAlbum to ""
+    try
+      set tName to name of targetTrack
+    end try
+    try
+      set tArtist to artist of targetTrack
+    end try
+    try
+      set tAlbum to album of targetTrack
+    end try
+    return "NO_ART\t" & tName & "\t" & tArtist & "\t" & tAlbum
   end if
   return "NO_ART"
 end tell
 `;
 
+  let resolvedMeta = trackMeta;
+
   try {
     const stdout = await runAppleScript(appleScript);
-    if (stdout.trim() === 'SUCCESS') {
+    const trimmed = stdout.trim();
+    if (trimmed === 'SUCCESS') {
       const buf = await fs.readFile(tempFile);
-      artworkCache.set(trackId, buf);
-      return buf;
+      if (buf.length > 0) {
+        artworkCache.set(trackId, buf);
+        return buf;
+      }
     }
-    return null;
+
+    if (trimmed.startsWith('NO_ART\t')) {
+      const [, name = '', artist = '', album = ''] = trimmed.split('\t');
+      if (!resolvedMeta && (name || artist || album)) {
+        resolvedMeta = { name, artist, album };
+      } else if (resolvedMeta) {
+        resolvedMeta = {
+          name: resolvedMeta.name || name,
+          artist: resolvedMeta.artist || artist,
+          album: resolvedMeta.album || album
+        };
+      }
+    }
   } catch (err) {
     console.error(`Artwork extraction failed for track ${trackId}:`, err);
-    return null;
   } finally {
     await fs.unlink(tempFile).catch(() => {});
   }
+
+  const itunesBuf = await fetchItunesArtwork(resolvedMeta);
+  if (itunesBuf && itunesBuf.length > 0) {
+    artworkCache.set(trackId, itunesBuf);
+    return itunesBuf;
+  }
+
+  return null;
 }
 
 const PLAYLIST_ART_TTL_MS = 5 * 60 * 1000;
@@ -787,20 +884,39 @@ end tell
 }
 
 /**
- * Fetch all user playlists with in-memory caching.
- * @param {boolean} forceRefresh 
+ * Fetch all user playlists with 5-minute stale-while-revalidate caching and request deduplication.
+ * @param {boolean} forceRefresh
  * @returns {Promise<Array<{ id: string, name: string }>>}
  */
 export async function getPlaylists(forceRefresh = false) {
   const now = Date.now();
-  if (!forceRefresh && playlistCache && (now - playlistCacheTimestamp < PLAYLIST_CACHE_TTL_MS)) {
+  if (!forceRefresh && playlistCache) {
+    if (now - playlistCacheTimestamp < PLAYLIST_CACHE_TTL_MS) {
+      return playlistCache;
+    }
+    if (!playlistRefreshInFlight) {
+      refreshPlaylistsFromMusic().catch(() => {});
+    }
     return playlistCache;
   }
 
-  const running = await isMusicRunning();
-  if (!running) return [];
+  if (!forceRefresh && playlistRefreshInFlight) {
+    return playlistRefreshInFlight;
+  }
 
-  const script = `
+  return refreshPlaylistsFromMusic();
+}
+
+async function refreshPlaylistsFromMusic() {
+  if (playlistRefreshInFlight) {
+    return playlistRefreshInFlight;
+  }
+
+  playlistRefreshInFlight = (async () => {
+    const running = await isMusicRunning();
+    if (!running) return playlistCache || [];
+
+    const script = `
 (() => {
   const music = Application("Music");
   const pls = music.userPlaylists();
@@ -831,15 +947,20 @@ export async function getPlaylists(forceRefresh = false) {
 })()
 `;
 
-  try {
-    const raw = await runJXA(script);
-    playlistCache = JSON.parse(raw);
-    playlistCacheTimestamp = now;
-    return playlistCache;
-  } catch (err) {
-    console.error('Failed to get playlists:', err);
-    return playlistCache || [];
-  }
+    try {
+      const raw = await runJXA(script);
+      playlistCache = JSON.parse(raw);
+      playlistCacheTimestamp = Date.now();
+      return playlistCache;
+    } catch (err) {
+      console.error('Failed to get playlists:', err);
+      return playlistCache || [];
+    } finally {
+      playlistRefreshInFlight = null;
+    }
+  })();
+
+  return playlistRefreshInFlight;
 }
 
 /**

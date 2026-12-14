@@ -429,7 +429,8 @@ export async function startServer(port = DEFAULT_PORT) {
         return;
       }
 
-      const buf = await getArtwork(trackId);
+      const trackMeta = lastKnownState?.track?.id === trackId ? lastKnownState.track : null;
+      const buf = await getArtwork(trackId, trackMeta);
       if (buf && buf.length > 0) {
         res.writeHead(200, {
           'Content-Type': 'image/jpeg',
@@ -441,7 +442,7 @@ export async function startServer(port = DEFAULT_PORT) {
       } else {
         res.writeHead(200, {
           'Content-Type': 'image/svg+xml',
-          'Cache-Control': 'public, max-age=3600',
+          'Cache-Control': 'no-cache',
           'Access-Control-Allow-Origin': '*'
         });
         res.end(VINYL_SVG);
@@ -690,10 +691,18 @@ export async function stopServer() {
 // Auto-run if executed directly via CLI
 const isDirectRun = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isDirectRun) {
-  startServer().catch(err => {
-    console.error('Failed to start Cadence server:', err);
-    process.exit(1);
-  });
+  startServer()
+    .then(() => {
+      // Pre-warm Swift helper & playlist cache so first mobile connect has zero cold-start lag
+      setTimeout(() => {
+        getState().catch(() => {});
+        getPlaylists().catch(() => {});
+      }, 250);
+    })
+    .catch(err => {
+      console.error('Failed to start Cadence server:', err);
+      process.exit(1);
+    });
 
   process.on('SIGINT', async () => {
     console.log('\nReceived SIGINT. Shutting down...');
